@@ -63,6 +63,8 @@
     btnUseOffline: document.getElementById('btnUseOffline'),
 
     headerDate: document.getElementById('headerDate'),
+    headerBrand: document.getElementById('headerBrand'),
+    btnHeaderBack: document.getElementById('btnHeaderBack'),
     btnOpenUsers: document.getElementById('btnOpenUsers'),
     btnOpenDataModal: document.getElementById('btnOpenDataModal'),
     btnOpenDataInline: document.getElementById('btnOpenDataInline'),
@@ -366,8 +368,11 @@
       el.iconEyeClosed.classList.toggle('hidden', !hideBalance);
     }
 
-    el.btnSeedDemo.classList.toggle('hidden', !(perms.addDeposit && perms.addWithdraw));
-    el.btnPushSheets.classList.toggle('hidden', !perms.isAdmin);
+    const isOwnerUser = Boolean(user && user.isOwner && !session.offline);
+    el.btnOpenDataModal.classList.toggle('hidden', !isOwnerUser);
+    el.btnOpenDataInline.classList.toggle('hidden', !isOwnerUser);
+    el.btnSeedDemo.classList.toggle('hidden', !isOwnerUser);
+    el.btnPushSheets.classList.toggle('hidden', !isOwnerUser);
   }
 
   function startSessionHeartbeat() {
@@ -752,6 +757,10 @@
     }
 
     currentScreen = screenName;
+    const isSubScreen = screenName !== 'home';
+    el.btnHeaderBack.classList.toggle('hidden', !isSubScreen);
+    el.headerBrand.classList.toggle('hidden', isSubScreen);
+
     document.querySelectorAll('.screen').forEach((sec) => {
       sec.classList.toggle('active', sec.dataset.screen === screenName);
     });

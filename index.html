@@ -150,7 +150,14 @@
     <header class="vcb-header">
       <div class="header-bg-pattern" aria-hidden="true"></div>
       <div class="header-top">
-        <div class="brand">
+        <div class="header-left">
+          <button type="button" class="ios-back-btn hidden" id="btnHeaderBack" data-nav="home" aria-label="Quay lại Màn hình chính">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="15 18 9 12 15 6"/>
+            </svg>
+            <span>Trang chủ</span>
+          </button>
+          <div class="brand" id="headerBrand">
           <div class="brand-logo" aria-hidden="true">
             <svg viewBox="0 0 44 44" fill="none" xmlns="http://www.w3.org/2000/svg">
               <defs>
@@ -169,6 +176,7 @@
             <span class="brand-name">Sổ Quỹ <strong>Cá Nhân</strong></span>
             <span class="brand-sub" id="headerDate">Hôm nay</span>
           </div>
+        </div>
         </div>
         <div class="header-actions">
           <button type="button" class="icon-btn hidden" id="btnOpenUsers" data-nav="users" title="Quản lý User &amp; Phân quyền" aria-label="Quản lý User và Phân quyền">
