@@ -1,0 +1,1879 @@
+(() => {
+  'use strict';
+
+  const STORAGE_KEY = 'vcb_digibank_transactions_v1';
+  const SHEETS_URL_KEY = 'vcb_digibank_sheets_url_v1';
+  const GOOGLE_CLIENT_ID_KEY = 'vcb_digibank_google_client_id_v1';
+  const SESSION_KEY = 'vcb_digibank_session_v1';
+  const DEFAULT_SHEETS_URL = ''; // Dán link Web App Google Sheets vào đây khi deploy Vercel
+  const DEFAULT_GOOGLE_CLIENT_ID = ''; // Dán Google OAuth Client ID vào đây để bật nút Đăng nhập bằng Google 1 chạm
+  const SUPPORTED_CURRENCIES = ['VND', 'USD', 'EUR', 'JPY', 'GBP'];
+  const ZERO_DECIMAL_CURRENCIES = new Set(['VND', 'JPY']);
+
+  const QUICK_AMOUNTS = {
+    VND: [100000, 500000, 1000000, 5000000, 10000000],
+    USD: [50, 100, 500, 1000, 5000],
+    EUR: [50, 100, 500, 1000, 5000],
+    JPY: [5000, 10000, 50000, 100000, 500000],
+    GBP: [50, 100, 500, 1000, 5000],
+  };
+
+  // App State
+  let transactions = loadTransactions();
+  let sheetsUrl = loadSheetsUrl();
+  let googleClientId = loadGoogleClientId();
+  let session = loadSession(); // { token, user: { email, fullName, canView, canAdd, canDelete, isAdmin }, offline?: boolean }
+  let pendingLoginEmail = '';
+  let managedUsers = [];
+  let heartbeatTimer = null;
+  let currentScreen = 'home';
+  let hideBalance = false;
+  let selectedHomeCurrency = 'VND';
+  let pendingDeleteId = null;
+  let toastTimer = null;
+
+  // DOM References
+  const el = {
+    // Login Shell
+    loginShell: document.getElementById('loginShell'),
+    btnLoginSettings: document.getElementById('btnLoginSettings'),
+    appShell: document.getElementById('appShell'),
+    loginForm: document.getElementById('loginForm'),
+    loginStepEmail: document.getElementById('loginStepEmail'),
+    loginStepOtp: document.getElementById('loginStepOtp'),
+    loginStepRequest: document.getElementById('loginStepRequest'),
+    loginEmail: document.getElementById('loginEmail'),
+    googleSignInWrap: document.getElementById('googleSignInWrap'),
+    googleSignInBtn: document.getElementById('googleSignInBtn'),
+    loginSheetsDetails: document.getElementById('loginSheetsDetails'),
+    loginSheetsUrl: document.getElementById('loginSheetsUrl'),
+    loginGoogleClientId: document.getElementById('loginGoogleClientId'),
+    btnSaveLoginConfig: document.getElementById('btnSaveLoginConfig'),
+    btnSendOtp: document.getElementById('btnSendOtp'),
+    otpEmailDisplay: document.getElementById('otpEmailDisplay'),
+    loginOtpInput: document.getElementById('loginOtpInput'),
+    btnVerifyOtp: document.getElementById('btnVerifyOtp'),
+    btnResendOtp: document.getElementById('btnResendOtp'),
+    btnBackToEmail: document.getElementById('btnBackToEmail'),
+    reqEmailDisplay: document.getElementById('reqEmailDisplay'),
+    btnRequestAccess: document.getElementById('btnRequestAccess'),
+    btnReqBackToEmail: document.getElementById('btnReqBackToEmail'),
+    loginError: document.getElementById('loginError'),
+    loginSuccess: document.getElementById('loginSuccess'),
+    btnUseOffline: document.getElementById('btnUseOffline'),
+
+    headerDate: document.getElementById('headerDate'),
+    btnOpenUsers: document.getElementById('btnOpenUsers'),
+    btnOpenDataModal: document.getElementById('btnOpenDataModal'),
+    btnOpenDataInline: document.getElementById('btnOpenDataInline'),
+    btnSeedDemo: document.getElementById('btnSeedDemo'),
+    btnLogout: document.getElementById('btnLogout'),
+    accountUserLabel: document.getElementById('accountUserLabel'),
+    accountRoleBadge: document.getElementById('accountRoleBadge'),
+    btnRefreshUsers: document.getElementById('btnRefreshUsers'),
+    ownerSettingsCard: document.getElementById('ownerSettingsCard'),
+    currentOwnerEmailLabel: document.getElementById('currentOwnerEmailLabel'),
+    newOwnerEmailInput: document.getElementById('newOwnerEmailInput'),
+    btnChangeOwner: document.getElementById('btnChangeOwner'),
+    usersListContainer: document.getElementById('usersListContainer'),
+
+    // Home
+    homeCurrencySelect: document.getElementById('homeCurrencySelect'),
+    btnToggleBalance: document.getElementById('btnToggleBalance'),
+    iconEyeOpen: document.getElementById('iconEyeOpen'),
+    iconEyeClosed: document.getElementById('iconEyeClosed'),
+    homeMainBalance: document.getElementById('homeMainBalance'),
+    homeMainCurrency: document.getElementById('homeMainCurrency'),
+    otherCurrenciesBar: document.getElementById('otherCurrenciesBar'),
+    homeTotalDeposit: document.getElementById('homeTotalDeposit'),
+    homeTotalWithdraw: document.getElementById('homeTotalWithdraw'),
+    recentCount: document.getElementById('recentCount'),
+    recentTransactionsList: document.getElementById('recentTransactionsList'),
+
+    // Deposit Form
+    depositLockBanner: document.getElementById('depositLockBanner'),
+    depositForm: document.getElementById('depositForm'),
+    depositDate: document.getElementById('depositDate'),
+    depositCurrency: document.getElementById('depositCurrency'),
+    depositCurrencyChips: document.getElementById('depositCurrencyChips'),
+    depositAmount: document.getElementById('depositAmount'),
+    depositAmountSuffix: document.getElementById('depositAmountSuffix'),
+    depositQuickAmounts: document.getElementById('depositQuickAmounts'),
+    depositError: document.getElementById('depositError'),
+
+    // Withdraw Form
+    withdrawLockBanner: document.getElementById('withdrawLockBanner'),
+    withdrawForm: document.getElementById('withdrawForm'),
+    withdrawDate: document.getElementById('withdrawDate'),
+    withdrawCurrency: document.getElementById('withdrawCurrency'),
+    withdrawCurrencyChips: document.getElementById('withdrawCurrencyChips'),
+    withdrawAmount: document.getElementById('withdrawAmount'),
+    withdrawAmountSuffix: document.getElementById('withdrawAmountSuffix'),
+    withdrawQuickAmounts: document.getElementById('withdrawQuickAmounts'),
+    withdrawError: document.getElementById('withdrawError'),
+
+    // Deposit History
+    depositHistoryCount: document.getElementById('depositHistoryCount'),
+    depositHistoryGrandTotal: document.getElementById('depositHistoryGrandTotal'),
+    depositFilterMonth: document.getElementById('depositFilterMonth'),
+    depositFilterCurrency: document.getElementById('depositFilterCurrency'),
+    depositHistoryContainer: document.getElementById('depositHistoryContainer'),
+
+    // Withdraw History
+    withdrawHistoryCount: document.getElementById('withdrawHistoryCount'),
+    withdrawHistoryGrandTotal: document.getElementById('withdrawHistoryGrandTotal'),
+    withdrawFilterMonth: document.getElementById('withdrawFilterMonth'),
+    withdrawFilterCurrency: document.getElementById('withdrawFilterCurrency'),
+    withdrawHistoryContainer: document.getElementById('withdrawHistoryContainer'),
+
+    // Modal & Toast
+    deleteModal: document.getElementById('deleteModal'),
+    deleteModalDesc: document.getElementById('deleteModalDesc'),
+    btnCancelDelete: document.getElementById('btnCancelDelete'),
+    btnConfirmDelete: document.getElementById('btnConfirmDelete'),
+    dataModal: document.getElementById('dataModal'),
+    btnCloseDataModal: document.getElementById('btnCloseDataModal'),
+    sheetsUrlInput: document.getElementById('sheetsUrlInput'),
+    sheetsStatusBadge: document.getElementById('sheetsStatusBadge'),
+    btnSaveAndPullSheets: document.getElementById('btnSaveAndPullSheets'),
+    btnPushSheets: document.getElementById('btnPushSheets'),
+    btnExportExcel: document.getElementById('btnExportExcel'),
+    btnExportTxt: document.getElementById('btnExportTxt'),
+    importFileInput: document.getElementById('importFileInput'),
+    loadingOverlay: document.getElementById('loadingOverlay'),
+    loadingText: document.getElementById('loadingText'),
+    toast: document.getElementById('toast'),
+  };
+
+  // ==================== STORAGE ====================
+  function loadTransactions() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }
+
+  function saveTransactions() {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(transactions));
+  }
+
+  function loadSheetsUrl() {
+    try {
+      return (localStorage.getItem(SHEETS_URL_KEY) || DEFAULT_SHEETS_URL || '').trim();
+    } catch {
+      return DEFAULT_SHEETS_URL || '';
+    }
+  }
+
+  function loadGoogleClientId() {
+    try {
+      return (localStorage.getItem(GOOGLE_CLIENT_ID_KEY) || DEFAULT_GOOGLE_CLIENT_ID || '').trim();
+    } catch {
+      return DEFAULT_GOOGLE_CLIENT_ID || '';
+    }
+  }
+
+  function saveGoogleClientId(cid) {
+    googleClientId = (cid || '').trim();
+    if (googleClientId) {
+      localStorage.setItem(GOOGLE_CLIENT_ID_KEY, googleClientId);
+    } else {
+      localStorage.removeItem(GOOGLE_CLIENT_ID_KEY);
+    }
+    initGoogleSignInButton();
+  }
+
+  function initGoogleSignInButton() {
+    if (!googleClientId || location.protocol === 'file:') {
+      el.googleSignInWrap.classList.add('hidden');
+      return;
+    }
+    if (!window.google || !window.google.accounts || !window.google.accounts.id) {
+      setTimeout(initGoogleSignInButton, 400);
+      return;
+    }
+    el.googleSignInWrap.classList.remove('hidden');
+    el.googleSignInBtn.innerHTML = '';
+    window.google.accounts.id.initialize({
+      client_id: googleClientId,
+      callback: handleGoogleCredentialResponse,
+    });
+    window.google.accounts.id.renderButton(el.googleSignInBtn, {
+      theme: 'outline',
+      size: 'large',
+      shape: 'pill',
+      text: 'signin_with',
+      locale: 'vi',
+      width: 320,
+    });
+  }
+
+  async function handleGoogleCredentialResponse(response) {
+    hideError(el.loginError);
+    el.loginSuccess.classList.add('hidden');
+
+    if (!sheetsUrl) {
+      el.loginSheetsDetails.classList.remove('hidden');
+      showError(el.loginError, 'Vui lòng cấu hình link Web App Google Sheets trước.');
+      return;
+    }
+
+    const idToken = response && response.credential;
+    if (!idToken) {
+      showError(el.loginError, 'Không nhận được xác thực từ Google.');
+      return;
+    }
+
+    showLoading('Đang đăng nhập bằng Google...');
+    try {
+      const json = await apiPost({ action: 'google_login', idToken });
+      if (json && json.ok && json.token) {
+        saveSession({ token: json.token, user: json.user, offline: false });
+        if (Array.isArray(json.data)) {
+          transactions = json.data;
+          saveTransactions();
+        }
+        showAppScreen();
+        showToast(`Xin chào ${json.user.email}!`, 'success');
+      } else if (json && json.notRegistered && json.email) {
+        pendingLoginEmail = json.email;
+        el.reqEmailDisplay.textContent = json.email;
+        setLoginStep('request');
+      } else {
+        showError(el.loginError, (json && json.error) || 'Không thể đăng nhập bằng Google.');
+      }
+    } catch {
+      showError(el.loginError, 'Lỗi kết nối Google Sheets Web App.');
+    } finally {
+      hideLoading();
+    }
+  }
+
+  function loadSession() {
+    try {
+      const raw = localStorage.getItem(SESSION_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      return parsed && parsed.user ? parsed : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function saveSession(nextSession) {
+    session = nextSession;
+    if (session) {
+      localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+    } else {
+      localStorage.removeItem(SESSION_KEY);
+    }
+  }
+
+  function getUserPerms() {
+    if (!session || !session.user) {
+      return {
+        viewHome: false,
+        addDeposit: false,
+        addWithdraw: false,
+        viewDepositHistory: false,
+        deleteDeposit: false,
+        viewWithdrawHistory: false,
+        deleteWithdraw: false,
+        isAdmin: false,
+      };
+    }
+    if (session.offline) {
+      return {
+        viewHome: true,
+        addDeposit: true,
+        addWithdraw: true,
+        viewDepositHistory: true,
+        deleteDeposit: true,
+        viewWithdrawHistory: true,
+        deleteWithdraw: true,
+        isAdmin: false,
+      };
+    }
+    const u = session.user;
+    return {
+      viewHome: Boolean(u.viewHome),
+      addDeposit: Boolean(u.addDeposit),
+      addWithdraw: Boolean(u.addWithdraw),
+      viewDepositHistory: Boolean(u.viewDepositHistory),
+      deleteDeposit: Boolean(u.deleteDeposit),
+      viewWithdrawHistory: Boolean(u.viewWithdrawHistory),
+      deleteWithdraw: Boolean(u.deleteWithdraw),
+      isAdmin: Boolean(u.isAdmin),
+    };
+  }
+
+  function applyRolePermissionsUI() {
+    const perms = getUserPerms();
+    const user = session && session.user;
+
+    if (user) {
+      el.accountUserLabel.textContent = user.fullName || user.email || 'Tài khoản Quỹ cá nhân';
+      el.accountRoleBadge.classList.remove('hidden');
+      if (session.offline) {
+        el.accountRoleBadge.textContent = 'Offline';
+        el.accountRoleBadge.className = 'role-badge';
+      } else if (perms.isAdmin) {
+        el.accountRoleBadge.textContent = 'Admin';
+        el.accountRoleBadge.className = 'role-badge';
+      } else {
+        el.accountRoleBadge.textContent = 'Thành viên';
+        el.accountRoleBadge.className = 'role-badge viewer';
+      }
+    } else {
+      el.accountUserLabel.textContent = 'Tài khoản Quỹ cá nhân';
+      el.accountRoleBadge.classList.add('hidden');
+    }
+
+    // Chỉ Admin mới thấy nút Quản lý User
+    const showAdminUsers = perms.isAdmin && !session.offline;
+    el.btnOpenUsers.classList.toggle('hidden', !showAdminUsers);
+    if (!showAdminUsers && currentScreen === 'users') {
+      navigateTo('home');
+    }
+
+    // Phân quyền riêng từng màn hình Gửi tiền & Rút tiền (làm mờ không cho thao tác)
+    const lockDeposit = !perms.addDeposit;
+    const lockWithdraw = !perms.addWithdraw;
+    el.depositLockBanner.classList.toggle('hidden', !lockDeposit);
+    el.withdrawLockBanner.classList.toggle('hidden', !lockWithdraw);
+    el.depositForm.classList.toggle('form-locked', lockDeposit);
+    el.withdrawForm.classList.toggle('form-locked', lockWithdraw);
+
+    el.depositForm.querySelectorAll('input, button, select').forEach((ctrl) => {
+      ctrl.disabled = lockDeposit;
+    });
+    el.withdrawForm.querySelectorAll('input, button, select').forEach((ctrl) => {
+      ctrl.disabled = lockWithdraw;
+    });
+
+    // Nút con mắt ở Màn hình chính bị khóa nếu không có quyền Xem Màn hình chính
+    el.btnToggleBalance.classList.toggle('locked', !perms.viewHome);
+    el.btnToggleBalance.disabled = !perms.viewHome;
+    if (!perms.viewHome) {
+      el.iconEyeOpen.classList.add('hidden');
+      el.iconEyeClosed.classList.remove('hidden');
+    } else {
+      el.iconEyeOpen.classList.toggle('hidden', hideBalance);
+      el.iconEyeClosed.classList.toggle('hidden', !hideBalance);
+    }
+
+    el.btnSeedDemo.classList.toggle('hidden', !(perms.addDeposit && perms.addWithdraw));
+    el.btnPushSheets.classList.toggle('hidden', !perms.isAdmin);
+  }
+
+  function startSessionHeartbeat() {
+    stopSessionHeartbeat();
+    if (!sheetsUrl || !session || session.offline || !session.token) return;
+    heartbeatTimer = setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        pullFromSheets({ silent: true });
+      }
+    }, 20000);
+  }
+
+  function stopSessionHeartbeat() {
+    if (heartbeatTimer) {
+      clearInterval(heartbeatTimer);
+      heartbeatTimer = null;
+    }
+  }
+
+  function showLoginScreen() {
+    stopSessionHeartbeat();
+    el.appShell.classList.add('hidden');
+    el.loginShell.classList.remove('hidden');
+    el.loginSheetsUrl.value = sheetsUrl;
+    el.loginGoogleClientId.value = googleClientId;
+    // Luôn ẩn hộp cấu hình mặc định, chỉ mở khi bấm icon Settings góc trái
+    el.loginSheetsDetails.classList.add('hidden');
+    setLoginStep('email');
+    initGoogleSignInButton();
+  }
+
+  function showAppScreen() {
+    el.loginShell.classList.add('hidden');
+    el.appShell.classList.remove('hidden');
+    applyRolePermissionsUI();
+    updateSheetsStatusUI();
+    renderAll();
+    startSessionHeartbeat();
+  }
+
+  function setLoginStep(step) {
+    el.loginStepEmail.classList.toggle('hidden', step !== 'email');
+    el.loginStepOtp.classList.toggle('hidden', step !== 'otp');
+    el.loginStepRequest.classList.toggle('hidden', step !== 'request');
+    hideError(el.loginError);
+    el.loginSuccess.classList.add('hidden');
+  }
+
+  function showLoginSuccess(msg) {
+    el.loginSuccess.textContent = msg;
+    el.loginSuccess.classList.remove('hidden');
+  }
+
+  function showLoading(message = 'Đang xử lý...') {
+    el.loadingText.textContent = message;
+    el.loadingOverlay.classList.remove('hidden');
+  }
+
+  function hideLoading() {
+    el.loadingOverlay.classList.add('hidden');
+  }
+
+  async function apiPost(payload) {
+    const res = await fetch(sheetsUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify(payload),
+    });
+    return await res.json();
+  }
+
+  async function handleSendOtp() {
+    hideError(el.loginError);
+    el.loginSuccess.classList.add('hidden');
+
+    const urlVal = el.loginSheetsUrl.value.trim();
+    if (urlVal) saveSheetsUrl(urlVal);
+
+    if (!sheetsUrl) {
+      el.loginSheetsDetails.classList.remove('hidden');
+      showError(el.loginError, 'Vui lòng dán link Web App Google Sheets trước khi đăng nhập bằng Gmail.');
+      el.loginSheetsUrl.focus();
+      return;
+    }
+
+    const email = el.loginEmail.value.trim().toLowerCase();
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      showError(el.loginError, 'Vui lòng nhập địa chỉ Gmail hợp lệ.');
+      el.loginEmail.focus();
+      return;
+    }
+
+    pendingLoginEmail = email;
+    el.btnSendOtp.disabled = true;
+    el.btnSendOtp.querySelector('span').textContent = 'Đang kiểm tra Gmail...';
+    showLoading('Đang kiểm tra Gmail...');
+
+    try {
+      const json = await apiPost({ action: 'send_otp', email });
+      if (json && json.ok) {
+        el.otpEmailDisplay.textContent = email;
+        el.loginOtpInput.value = '';
+        setLoginStep('otp');
+        showLoginSuccess('Đã gửi mã OTP 6 số về Gmail của bạn. Kiểm tra hộp thư nhé!');
+        el.loginOtpInput.focus();
+      } else if (json && json.notRegistered) {
+        el.reqEmailDisplay.textContent = email;
+        setLoginStep('request');
+      } else {
+        showError(el.loginError, (json && json.error) || 'Không thể gửi mã OTP.');
+      }
+    } catch {
+      showError(el.loginError, 'Không kết nối được Google Sheets Web App. Kiểm tra lại link Deploy (Who has access: Anyone).');
+    } finally {
+      hideLoading();
+      el.btnSendOtp.disabled = false;
+      el.btnSendOtp.querySelector('span').textContent = 'Tiếp tục bằng Gmail';
+    }
+  }
+
+  async function handleVerifyOtp() {
+    hideError(el.loginError);
+    el.loginSuccess.classList.add('hidden');
+
+    const otp = el.loginOtpInput.value.trim();
+    if (!/^\d{6}$/.test(otp)) {
+      showError(el.loginError, 'Vui lòng nhập đủ 6 chữ số mã OTP.');
+      el.loginOtpInput.focus();
+      return;
+    }
+
+    el.btnVerifyOtp.disabled = true;
+    el.btnVerifyOtp.querySelector('span').textContent = 'Đang xác thực...';
+    showLoading('Đang xác thực OTP...');
+
+    try {
+      const json = await apiPost({ action: 'verify_otp', email: pendingLoginEmail, otp });
+      if (json && json.ok && json.token) {
+        saveSession({ token: json.token, user: json.user, offline: false });
+        if (Array.isArray(json.data)) {
+          transactions = json.data;
+          saveTransactions();
+        }
+        showAppScreen();
+        showToast(`Xin chào ${json.user.fullName || json.user.email}!`, 'success');
+      } else {
+        showError(el.loginError, (json && json.error) || 'Mã OTP không đúng hoặc đã hết hạn.');
+      }
+    } catch {
+      showError(el.loginError, 'Lỗi kết nối khi xác thực OTP.');
+    } finally {
+      hideLoading();
+      el.btnVerifyOtp.disabled = false;
+      el.btnVerifyOtp.querySelector('span').textContent = 'Xác nhận đăng nhập';
+    }
+  }
+
+  async function handleRequestAccess() {
+    hideError(el.loginError);
+    el.loginSuccess.classList.add('hidden');
+
+    const fullName = pendingLoginEmail;
+    el.btnRequestAccess.disabled = true;
+    el.btnRequestAccess.querySelector('span').textContent = 'Đang gửi yêu cầu...';
+    showLoading('Đang gửi yêu cầu cấp quyền...');
+
+    try {
+      const json = await apiPost({
+        action: 'request_access',
+        email: pendingLoginEmail,
+        fullName,
+      });
+      if (json && json.ok) {
+        showLoginSuccess(json.message || 'Đã gửi yêu cầu cấp quyền về Gmail quản trị viên!');
+      } else {
+        showError(el.loginError, (json && json.error) || 'Không gửi được yêu cầu cấp quyền.');
+      }
+    } catch {
+      showError(el.loginError, 'Lỗi kết nối khi gửi yêu cầu cấp quyền.');
+    } finally {
+      hideLoading();
+      el.btnRequestAccess.disabled = false;
+      el.btnRequestAccess.querySelector('span').textContent = 'Cấp quyền truy cập';
+    }
+  }
+
+  async function handleLogout() {
+    if (sheetsUrl && session && session.token && !session.offline) {
+      showLoading('Đang đăng xuất...');
+      try {
+        await apiPost({ action: 'logout', token: session.token });
+      } catch {
+        // Ignore network errors on logout
+      } finally {
+        hideLoading();
+      }
+    }
+    saveSession(null);
+    showLoginScreen();
+    showToast('Đã đăng xuất.', 'success');
+  }
+
+  function saveSheetsUrl(url) {
+    sheetsUrl = (url || '').trim();
+    if (sheetsUrl) {
+      localStorage.setItem(SHEETS_URL_KEY, sheetsUrl);
+    } else {
+      localStorage.removeItem(SHEETS_URL_KEY);
+    }
+    updateSheetsStatusUI();
+  }
+
+  function updateSheetsStatusUI(state) {
+    const isConnected = Boolean(sheetsUrl);
+    if (state === 'syncing') {
+      el.sheetsStatusBadge.textContent = 'Đang đồng bộ...';
+      el.sheetsStatusBadge.className = 'sheets-status-badge syncing';
+      el.btnOpenDataInline.textContent = 'Đang đồng bộ...';
+      el.btnOpenDataInline.className = 'storage-pill syncing';
+      return;
+    }
+    if (isConnected) {
+      el.sheetsStatusBadge.textContent = 'Đã kết nối';
+      el.sheetsStatusBadge.className = 'sheets-status-badge connected';
+      el.btnOpenDataInline.textContent = 'Sheets ● Online';
+      el.btnOpenDataInline.className = 'storage-pill connected';
+    } else {
+      el.sheetsStatusBadge.textContent = 'Chưa kết nối';
+      el.sheetsStatusBadge.className = 'sheets-status-badge';
+      el.btnOpenDataInline.textContent = 'Google Sheets / Excel';
+      el.btnOpenDataInline.className = 'storage-pill';
+    }
+  }
+
+  async function pullFromSheets({ silent = false } = {}) {
+    if (!sheetsUrl || !session || session.offline || !session.token) return false;
+    updateSheetsStatusUI('syncing');
+    if (!silent) showLoading('Đang tải dữ liệu từ Sheets...');
+    try {
+      const urlWithToken = `${sheetsUrl}${sheetsUrl.includes('?') ? '&' : '?'}token=${encodeURIComponent(session.token)}`;
+      const res = await fetch(urlWithToken, { method: 'GET', cache: 'no-store' });
+      const json = await res.json();
+      if (json && json.unauthorized) {
+        saveSession(null);
+        showLoginScreen();
+        showToast('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.', 'error');
+        return false;
+      }
+      if (!json || !json.ok || !Array.isArray(json.data)) {
+        throw new Error((json && json.error) || 'Phản hồi không hợp lệ');
+      }
+      if (json.user) {
+        saveSession({ token: session.token, user: json.user, offline: false });
+        applyRolePermissionsUI();
+      }
+      transactions = json.data;
+      saveTransactions();
+      renderAll();
+      updateSheetsStatusUI();
+      if (!silent) {
+        showToast(`Đã tải ${transactions.length} giao dịch từ Google Sheets!`, 'success');
+      }
+      return true;
+    } catch (err) {
+      updateSheetsStatusUI();
+      if (!silent) {
+        showToast('Không kết nối được Google Sheets. Kiểm tra lại link Web App.', 'error');
+      }
+      return false;
+    } finally {
+      if (!silent) hideLoading();
+    }
+  }
+
+  async function pushActionToSheets(payload, { silent = true, loadingMsg = 'Đang đồng bộ...' } = {}) {
+    if (!sheetsUrl || !session || session.offline || !session.token) return false;
+    updateSheetsStatusUI('syncing');
+    if (!silent) showLoading(loadingMsg);
+    try {
+      const json = await apiPost({ ...payload, token: session.token });
+      if (json && json.unauthorized) {
+        saveSession(null);
+        showLoginScreen();
+        showToast('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.', 'error');
+        return false;
+      }
+      if (!json || !json.ok) {
+        throw new Error((json && json.error) || 'Lỗi ghi Google Sheets');
+      }
+      updateSheetsStatusUI();
+      if (!silent) {
+        showToast('Đã đồng bộ dữ liệu lên Google Sheets!', 'success');
+      }
+      return true;
+    } catch (err) {
+      updateSheetsStatusUI();
+      showToast((err && err.message) || 'Lưu máy thành công nhưng đồng bộ Sheets bị lỗi.', 'error');
+      return false;
+    } finally {
+      if (!silent) hideLoading();
+    }
+  }
+
+  // ==================== FORMATTERS ====================
+  function getTodayISO() {
+    const now = new Date();
+    const y = now.getFullYear();
+    const m = String(now.getMonth() + 1).padStart(2, '0');
+    const d = String(now.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  }
+
+  function formatDisplayDate(isoDate) {
+    if (!isoDate || !isoDate.includes('-')) return isoDate || '';
+    const [y, m, d] = isoDate.split('-');
+    return `${d}/${m}/${y}`;
+  }
+
+  function formatMonthLabel(yearMonth) {
+    const [y, m] = yearMonth.split('-');
+    return `Tháng ${Number(m)}/${y}`;
+  }
+
+  function formatNumber(amount, currency = 'VND') {
+    const isZeroDecimal = ZERO_DECIMAL_CURRENCIES.has(currency);
+    return new Intl.NumberFormat('vi-VN', {
+      minimumFractionDigits: isZeroDecimal ? 0 : (Number.isInteger(amount) ? 0 : 2),
+      maximumFractionDigits: isZeroDecimal ? 0 : 2,
+    }).format(amount);
+  }
+
+  function formatMoney(amount, currency = 'VND') {
+    return `${formatNumber(amount, currency)} ${currency}`;
+  }
+
+  function parseAmountInput(raw, currency) {
+    if (!raw) return NaN;
+    const str = String(raw).trim();
+    if (ZERO_DECIMAL_CURRENCIES.has(currency)) {
+      const cleaned = str.replace(/[^\d]/g, '');
+      return cleaned ? Number(cleaned) : NaN;
+    }
+    // Allow dot or comma as decimal separator; strip thousand separators
+    let normalized = str.replace(/\s/g, '');
+    const lastComma = normalized.lastIndexOf(',');
+    const lastDot = normalized.lastIndexOf('.');
+    if (lastComma > lastDot) {
+      normalized = normalized.replace(/\./g, '').replace(',', '.');
+    } else if (lastDot > lastComma) {
+      // If dot is followed by 3 digits and there is no comma, could be thousand sep or decimal
+      if (/^\d{1,3}(\.\d{3})+$/.test(normalized)) {
+        normalized = normalized.replace(/\./g, '');
+      } else {
+        normalized = normalized.replace(/,/g, '');
+      }
+    }
+    const num = Number(normalized);
+    return Number.isFinite(num) ? Math.round(num * 100) / 100 : NaN;
+  }
+
+  function formatAmountInputLive(inputEl, currency) {
+    const val = inputEl.value;
+    if (ZERO_DECIMAL_CURRENCIES.has(currency)) {
+      const digits = val.replace(/[^\d]/g, '');
+      if (!digits) {
+        inputEl.value = '';
+        return;
+      }
+      inputEl.value = new Intl.NumberFormat('vi-VN').format(Number(digits));
+    } else {
+      // Keep digits and at most one decimal dot/comma
+      const cleaned = val.replace(/[^\d.,]/g, '');
+      inputEl.value = cleaned;
+    }
+  }
+
+  // ==================== NAVIGATION ====================
+  function navigateTo(screenName) {
+    if (screenName === 'users' && !getUserPerms().isAdmin) {
+      showToast('Chỉ Admin mới được truy cập màn hình Quản lý User.', 'error');
+      return;
+    }
+
+    currentScreen = screenName;
+    document.querySelectorAll('.screen').forEach((sec) => {
+      sec.classList.toggle('active', sec.dataset.screen === screenName);
+    });
+    document.querySelectorAll('.bottom-nav .nav-item').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.nav === screenName);
+    });
+
+    // Reset default dates to today when opening Deposit/Withdraw forms
+    if (screenName === 'deposit' && !el.depositDate.value) {
+      el.depositDate.value = getTodayISO();
+    }
+    if (screenName === 'withdraw' && !el.withdrawDate.value) {
+      el.withdrawDate.value = getTodayISO();
+    }
+    if (screenName === 'users') {
+      loadUsersList();
+    }
+
+    renderAll();
+    if (sheetsUrl && session && !session.offline && session.token && screenName !== 'users') {
+      pullFromSheets({ silent: true });
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  // ==================== CALCULATIONS ====================
+  function computeTotalsByCurrency(list) {
+    const map = {};
+    for (const tx of list) {
+      const cur = tx.currency || 'VND';
+      if (!map[cur]) {
+        map[cur] = { deposit: 0, withdraw: 0, balance: 0 };
+      }
+      if (tx.type === 'deposit') {
+        map[cur].deposit += tx.amount;
+      } else if (tx.type === 'withdraw') {
+        map[cur].withdraw += tx.amount;
+      }
+      map[cur].balance = Math.round((map[cur].deposit - map[cur].withdraw) * 100) / 100;
+    }
+    return map;
+  }
+
+  function sumByCurrency(list) {
+    const sums = {};
+    for (const tx of list) {
+      const cur = tx.currency || 'VND';
+      sums[cur] = Math.round(((sums[cur] || 0) + tx.amount) * 100) / 100;
+    }
+    return sums;
+  }
+
+  function sortTransactionsDesc(list) {
+    return [...list].sort((a, b) => {
+      if (a.date !== b.date) return b.date.localeCompare(a.date);
+      return (b.createdAt || 0) - (a.createdAt || 0);
+    });
+  }
+
+  // ==================== RENDER HOME ====================
+  function renderHome() {
+    const perms = getUserPerms();
+    const forceMask = !perms.viewHome;
+    const masked = forceMask || hideBalance;
+
+    const totalsMap = computeTotalsByCurrency(transactions);
+    const activeCurrencies = Object.keys(totalsMap);
+    const dropdownCurrencies = activeCurrencies.length > 0
+      ? [...new Set(['VND', ...activeCurrencies])]
+      : ['VND'];
+
+    if (!dropdownCurrencies.includes(selectedHomeCurrency)) {
+      selectedHomeCurrency = dropdownCurrencies[0];
+    }
+
+    el.homeCurrencySelect.innerHTML = dropdownCurrencies
+      .map((c) => `<option value="${c}" ${c === selectedHomeCurrency ? 'selected' : ''}>${c}</option>`)
+      .join('');
+    el.homeCurrencySelect.disabled = forceMask;
+
+    const curStats = totalsMap[selectedHomeCurrency] || { deposit: 0, withdraw: 0, balance: 0 };
+
+    if (masked) {
+      el.homeMainBalance.textContent = '********';
+      el.homeMainBalance.classList.remove('negative');
+      el.homeTotalDeposit.textContent = '******';
+      el.homeTotalWithdraw.textContent = '******';
+    } else {
+      el.homeMainBalance.textContent = formatNumber(curStats.balance, selectedHomeCurrency);
+      el.homeMainBalance.classList.toggle('negative', curStats.balance < 0);
+      el.homeTotalDeposit.textContent = formatMoney(curStats.deposit, selectedHomeCurrency);
+      el.homeTotalWithdraw.textContent = formatMoney(curStats.withdraw, selectedHomeCurrency);
+    }
+    el.homeMainCurrency.textContent = forceMask ? '***' : selectedHomeCurrency;
+
+    // Show other currencies pills if user has transactions in >1 currency
+    const otherCurrencies = activeCurrencies.filter((c) => c !== selectedHomeCurrency);
+    if (!forceMask && otherCurrencies.length > 0) {
+      el.otherCurrenciesBar.classList.remove('hidden');
+      el.otherCurrenciesBar.innerHTML = otherCurrencies
+        .map((c) => {
+          const val = hideBalance ? '****' : formatMoney(totalsMap[c].balance, c);
+          return `<button type="button" class="other-currency-pill" data-switch-currency="${c}">${val}</button>`;
+        })
+        .join('');
+    } else {
+      el.otherCurrenciesBar.classList.add('hidden');
+      el.otherCurrenciesBar.innerHTML = '';
+    }
+
+    // Recent transactions (latest 5)
+    if (forceMask) {
+      el.recentCount.textContent = '***';
+      el.recentTransactionsList.innerHTML = `
+        <div class="tx-row">
+          <div class="tx-left">
+            <div class="tx-badge-icon deposit">**</div>
+            <div class="tx-meta">
+              <span class="tx-type">**********</span>
+              <span class="tx-date">**/**/****</span>
+            </div>
+          </div>
+          <div class="tx-right deposit">********</div>
+        </div>
+        <div class="tx-row">
+          <div class="tx-left">
+            <div class="tx-badge-icon withdraw">**</div>
+            <div class="tx-meta">
+              <span class="tx-type">**********</span>
+              <span class="tx-date">**/**/****</span>
+            </div>
+          </div>
+          <div class="tx-right withdraw">********</div>
+        </div>
+        <div class="masked-notice">Tài khoản chưa có quyền Xem — toàn bộ số dư và giao dịch chỉ hiển thị dấu sao (*).</div>
+      `;
+      return;
+    }
+
+    const sorted = sortTransactionsDesc(transactions);
+    el.recentCount.textContent = `${transactions.length} giao dịch`;
+
+    if (sorted.length === 0) {
+      el.recentTransactionsList.innerHTML = `
+        <div class="empty-state-inline">
+          Chưa có giao dịch nào. Bấm <strong>Gửi tiền</strong> hoặc <strong>Rút tiền</strong> để bắt đầu.
+        </div>
+      `;
+      return;
+    }
+
+    el.recentTransactionsList.innerHTML = sorted
+      .slice(0, 5)
+      .map((tx) => {
+        const isDeposit = tx.type === 'deposit';
+        const sign = isDeposit ? '+' : '−';
+        const label = isDeposit ? 'Gửi tiền vào' : 'Rút tiền ra';
+        const iconSvg = isDeposit
+          ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg>'
+          : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="m19 12-7 7-7-7"/></svg>';
+        return `
+          <div class="tx-row">
+            <div class="tx-left">
+              <div class="tx-badge-icon ${tx.type}">${iconSvg}</div>
+              <div class="tx-meta">
+                <span class="tx-type">${label}</span>
+                <span class="tx-date">${formatDisplayDate(tx.date)}</span>
+              </div>
+            </div>
+            <div class="tx-right ${tx.type}">${sign}${formatMoney(tx.amount, tx.currency)}</div>
+          </div>
+        `;
+      })
+      .join('');
+  }
+
+  // ==================== RENDER HISTORY (DEPOSIT / WITHDRAW) ====================
+  function renderHistoryTab(type) {
+    const perms = getUserPerms();
+    const isDeposit = type === 'deposit';
+    const canViewTab = isDeposit ? perms.viewDepositHistory : perms.viewWithdrawHistory;
+    const allowDelete = isDeposit ? perms.deleteDeposit : perms.deleteWithdraw;
+    const countEl = isDeposit ? el.depositHistoryCount : el.withdrawHistoryCount;
+    const grandTotalEl = isDeposit ? el.depositHistoryGrandTotal : el.withdrawHistoryGrandTotal;
+    const monthFilterEl = isDeposit ? el.depositFilterMonth : el.withdrawFilterMonth;
+    const currencyFilterEl = isDeposit ? el.depositFilterCurrency : el.withdrawFilterCurrency;
+    const containerEl = isDeposit ? el.depositHistoryContainer : el.withdrawHistoryContainer;
+
+    if (!canViewTab) {
+      countEl.textContent = '***';
+      grandTotalEl.innerHTML = `<span>********</span>`;
+      monthFilterEl.disabled = true;
+      currencyFilterEl.disabled = true;
+      const datePrefix = isDeposit ? 'Ngày gửi:' : 'Ngày rút:';
+      const monthTotalPrefix = isDeposit ? 'Tổng gửi tháng' : 'Tổng rút tháng';
+      containerEl.innerHTML = `
+        <article class="month-group">
+          <div class="month-header ${isDeposit ? '' : 'withdraw-header'}">
+            <div class="month-title-wrap">
+              <span class="month-title">Tháng **/****</span>
+              <span class="month-count">*** giao dịch</span>
+            </div>
+            <div class="month-total-wrap">
+              <span class="month-total-label">${monthTotalPrefix}</span>
+              <span class="month-total-val ${type}">********</span>
+            </div>
+          </div>
+          <div class="month-items">
+            <div class="timeline-item">
+              <span class="timeline-dot ${type}" aria-hidden="true"></span>
+              <div class="timeline-info">
+                <span class="timeline-date">${datePrefix} **/**/****</span>
+                <div class="timeline-amount-line">
+                  <span class="timeline-amount ${type}">********</span>
+                  <span class="timeline-currency">***</span>
+                </div>
+              </div>
+            </div>
+            <div class="timeline-item">
+              <span class="timeline-dot ${type}" aria-hidden="true"></span>
+              <div class="timeline-info">
+                <span class="timeline-date">${datePrefix} **/**/****</span>
+                <div class="timeline-amount-line">
+                  <span class="timeline-amount ${type}">********</span>
+                  <span class="timeline-currency">***</span>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="masked-notice" style="padding-bottom:14px;">Bạn chưa có quyền Xem — toàn bộ lịch sử chỉ hiển thị dấu sao (*).</div>
+        </article>
+      `;
+      return;
+    }
+
+    monthFilterEl.disabled = false;
+    currencyFilterEl.disabled = false;
+
+    const allOfType = sortTransactionsDesc(transactions.filter((t) => t.type === type));
+
+    // Populate filter dropdowns while preserving current selection
+    const prevMonth = monthFilterEl.value || 'ALL';
+    const prevCur = currencyFilterEl.value || 'ALL';
+
+    const months = [...new Set(allOfType.map((t) => t.date.slice(0, 7)))].sort((a, b) => b.localeCompare(a));
+    const currencies = [...new Set(allOfType.map((t) => t.currency))];
+
+    monthFilterEl.innerHTML = `<option value="ALL">Tất cả các tháng</option>` +
+      months.map((m) => `<option value="${m}">${formatMonthLabel(m)}</option>`).join('');
+    monthFilterEl.value = months.includes(prevMonth) ? prevMonth : 'ALL';
+
+    currencyFilterEl.innerHTML = `<option value="ALL">Tất cả loại tiền</option>` +
+      currencies.map((c) => `<option value="${c}">${c}</option>`).join('');
+    currencyFilterEl.value = currencies.includes(prevCur) ? prevCur : 'ALL';
+
+    // Grand total of all transactions of this type (respecting currency filter if chosen, else all)
+    const filtered = allOfType.filter((tx) => {
+      if (monthFilterEl.value !== 'ALL' && tx.date.slice(0, 7) !== monthFilterEl.value) return false;
+      if (currencyFilterEl.value !== 'ALL' && tx.currency !== currencyFilterEl.value) return false;
+      return true;
+    });
+
+    // Overall grand total (all months of this type)
+    const grandSums = sumByCurrency(allOfType);
+    const grandEntries = Object.entries(grandSums);
+    countEl.textContent = `${allOfType.length} giao dịch`;
+
+    if (grandEntries.length === 0) {
+      grandTotalEl.innerHTML = `<span>0 VND</span>`;
+    } else {
+      grandTotalEl.innerHTML = grandEntries
+        .map(([cur, sum], idx) => {
+          const cls = idx === 0 ? '' : 'summary-total-sub';
+          return `<span class="${cls}">${formatMoney(sum, cur)}</span>`;
+        })
+        .join('');
+    }
+
+    if (filtered.length === 0) {
+      const emptyText = isDeposit ? 'Chưa có lịch sử gửi tiền' : 'Chưa có lịch sử rút tiền';
+      const emptySub = isDeposit
+        ? 'Các khoản gửi tiền vào sẽ hiển thị theo từng tháng tại đây.'
+        : 'Các khoản rút tiền ra sẽ hiển thị theo từng tháng tại đây.';
+      containerEl.innerHTML = `
+        <div class="empty-state">
+          <div class="empty-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="4" width="18" height="18" rx="2" ry="2"/>
+              <line x1="16" y1="2" x2="16" y2="6"/>
+              <line x1="8" y1="2" x2="8" y2="6"/>
+              <line x1="3" y1="10" x2="21" y2="10"/>
+            </svg>
+          </div>
+          <div class="empty-title">${emptyText}</div>
+          <div class="empty-desc">${emptySub}</div>
+        </div>
+      `;
+      return;
+    }
+
+    // Group filtered transactions by YYYY-MM
+    const grouped = new Map();
+    for (const tx of filtered) {
+      const ym = tx.date.slice(0, 7);
+      if (!grouped.has(ym)) grouped.set(ym, []);
+      grouped.get(ym).push(tx);
+    }
+
+    const sign = isDeposit ? '+' : '−';
+    const datePrefix = isDeposit ? 'Ngày gửi:' : 'Ngày rút:';
+    const monthTotalPrefix = isDeposit ? 'Tổng gửi tháng' : 'Tổng rút tháng';
+
+    const html = [];
+    for (const [ym, items] of grouped.entries()) {
+      const monthSums = sumByCurrency(items);
+      const monthTotalsHtml = Object.entries(monthSums)
+        .map(([cur, sum]) => `<span class="month-total-val ${type}">${sign}${formatMoney(sum, cur)}</span>`)
+        .join('');
+
+      const itemsHtml = items
+        .map((tx) => `
+          <div class="timeline-item">
+            <span class="timeline-dot ${type}" aria-hidden="true"></span>
+            <div class="timeline-info">
+              <span class="timeline-date">${datePrefix} ${formatDisplayDate(tx.date)}</span>
+              <div class="timeline-amount-line">
+                <span class="timeline-amount ${type}">${sign}${formatNumber(tx.amount, tx.currency)}</span>
+                <span class="timeline-currency">${tx.currency}</span>
+              </div>
+            </div>
+            <button
+              type="button"
+              class="btn-delete-item ${allowDelete ? '' : 'locked'}"
+              data-delete-id="${tx.id}"
+              ${allowDelete ? '' : 'disabled'}
+              title="${allowDelete ? 'Xóa giao dịch' : 'Chưa có quyền xóa'}"
+              aria-label="Xóa giao dịch ngày ${formatDisplayDate(tx.date)}"
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="3 6 5 6 21 6"/>
+                <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
+                <line x1="10" y1="11" x2="10" y2="17"/>
+                <line x1="14" y1="11" x2="14" y2="17"/>
+              </svg>
+            </button>
+          </div>
+        `)
+        .join('');
+
+      html.push(`
+        <article class="month-group">
+          <div class="month-header ${isDeposit ? '' : 'withdraw-header'}">
+            <div class="month-title-wrap">
+              <span class="month-title">${formatMonthLabel(ym)}</span>
+              <span class="month-count">${items.length} giao dịch</span>
+            </div>
+            <div class="month-total-wrap">
+              <span class="month-total-label">${monthTotalPrefix}</span>
+              ${monthTotalsHtml}
+            </div>
+          </div>
+          <div class="month-items">
+            ${itemsHtml}
+          </div>
+        </article>
+      `);
+    }
+
+    containerEl.innerHTML = html.join('');
+  }
+
+  function renderQuickAmounts(container, currency, inputEl) {
+    const list = QUICK_AMOUNTS[currency] || QUICK_AMOUNTS.VND;
+    container.innerHTML = list
+      .map((amt) => `<button type="button" class="quick-amt-btn" data-amt="${amt}">${formatNumber(amt, currency)}</button>`)
+      .join('');
+
+    container.querySelectorAll('.quick-amt-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const amt = Number(btn.dataset.amt);
+        inputEl.value = formatNumber(amt, currency);
+        inputEl.focus();
+      });
+    });
+  }
+
+  function renderAll() {
+    renderHome();
+    renderHistoryTab('deposit');
+    renderHistoryTab('withdraw');
+  }
+
+  // ==================== FORM SUBMISSIONS ====================
+  async function handleTransactionSubmit(type) {
+    const perms = getUserPerms();
+    const isDeposit = type === 'deposit';
+    if (isDeposit && !perms.addDeposit) {
+      showToast('Tài khoản của bạn chưa có quyền Thêm ở màn hình Gửi tiền.', 'error');
+      return;
+    }
+    if (!isDeposit && !perms.addWithdraw) {
+      showToast('Tài khoản của bạn chưa có quyền Thêm ở màn hình Rút tiền.', 'error');
+      return;
+    }
+    const dateInput = isDeposit ? el.depositDate : el.withdrawDate;
+    const currencyInput = isDeposit ? el.depositCurrency : el.withdrawCurrency;
+    const amountInput = isDeposit ? el.depositAmount : el.withdrawAmount;
+    const errorEl = isDeposit ? el.depositError : el.withdrawError;
+
+    const dateVal = dateInput.value;
+    const currencyVal = currencyInput.value || 'VND';
+    const amountVal = parseAmountInput(amountInput.value, currencyVal);
+
+    if (!dateVal) {
+      showError(errorEl, isDeposit ? 'Vui lòng chọn ngày gửi.' : 'Vui lòng chọn ngày rút.');
+      return;
+    }
+
+    if (!Number.isFinite(amountVal) || amountVal <= 0) {
+      showError(errorEl, isDeposit ? 'Vui lòng nhập số tiền gửi lớn hơn 0.' : 'Vui lòng nhập số tiền rút lớn hơn 0.');
+      amountInput.focus();
+      return;
+    }
+
+    hideError(errorEl);
+
+    const newTx = {
+      id: `tx_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      type,
+      date: dateVal,
+      amount: amountVal,
+      currency: currencyVal,
+      createdAt: Date.now(),
+    };
+
+    transactions.push(newTx);
+    saveTransactions();
+
+    // Switch Home display currency to the currency just transacted so user sees updated balance right away
+    selectedHomeCurrency = currencyVal;
+
+    // Reset amount, keep date defaulted to today
+    amountInput.value = '';
+    dateInput.value = getTodayISO();
+
+    renderAll();
+
+    await pushActionToSheets(
+      { action: 'add', tx: newTx },
+      { silent: false, loadingMsg: isDeposit ? 'Đang gửi tiền...' : 'Đang rút tiền...' }
+    );
+
+    const actionText = isDeposit ? 'Đã gửi vào' : 'Đã rút ra';
+    showToast(`${actionText} ${formatMoney(amountVal, currencyVal)} — Đã cập nhật số dư!`, 'success');
+  }
+
+  function showError(errorEl, msg) {
+    errorEl.textContent = msg;
+    errorEl.classList.remove('hidden');
+  }
+
+  function hideError(errorEl) {
+    errorEl.textContent = '';
+    errorEl.classList.add('hidden');
+  }
+
+  // ==================== DELETE FLOW ====================
+  function openDeleteModal(txId) {
+    const tx = transactions.find((t) => t.id === txId);
+    if (!tx) return;
+    const perms = getUserPerms();
+    if (tx.type === 'deposit' && !perms.deleteDeposit) {
+      showToast('Tài khoản chưa có quyền Xóa ở Lịch sử Gửi tiền.', 'error');
+      return;
+    }
+    if (tx.type === 'withdraw' && !perms.deleteWithdraw) {
+      showToast('Tài khoản chưa có quyền Xóa ở Lịch sử Rút tiền.', 'error');
+      return;
+    }
+    if (!tx) return;
+    pendingDeleteId = txId;
+    const typeLabel = tx.type === 'deposit' ? 'Gửi tiền vào' : 'Rút tiền ra';
+    el.deleteModalDesc.innerHTML = `
+      Bạn có chắc muốn xóa giao dịch <strong>${typeLabel}</strong> ngày
+      <strong>${formatDisplayDate(tx.date)}</strong> với số tiền
+      <strong>${formatMoney(tx.amount, tx.currency)}</strong>?
+    `;
+    el.deleteModal.classList.remove('hidden');
+  }
+
+  function closeDeleteModal() {
+    pendingDeleteId = null;
+    el.deleteModal.classList.add('hidden');
+  }
+
+  async function confirmDelete() {
+    if (!pendingDeleteId) return;
+    const deletedId = pendingDeleteId;
+    const tx = transactions.find((t) => t.id === deletedId);
+    transactions = transactions.filter((t) => t.id !== deletedId);
+    saveTransactions();
+    closeDeleteModal();
+    renderAll();
+    await pushActionToSheets(
+      { action: 'delete', id: deletedId },
+      { silent: false, loadingMsg: 'Đang xóa giao dịch...' }
+    );
+    if (tx) {
+      showToast(`Đã xóa giao dịch ${formatMoney(tx.amount, tx.currency)} — Đã tính lại số dư`, 'success');
+    }
+  }
+
+  // ==================== ADMIN USER MANAGEMENT ====================
+  async function loadUsersList() {
+    if (!getUserPerms().isAdmin || !sheetsUrl || !session || !session.token) return;
+    showLoading('Đang tải danh sách User...');
+    try {
+      const json = await apiPost({ action: 'list_users', token: session.token });
+      if (json && json.unauthorized) {
+        saveSession(null);
+        showLoginScreen();
+        return;
+      }
+      if (!json || !json.ok || !Array.isArray(json.users)) {
+        throw new Error((json && json.error) || 'Không tải được danh sách User');
+      }
+      managedUsers = json.users;
+      renderUsersList();
+    } catch (err) {
+      el.usersListContainer.innerHTML = `<div class="empty-state"><div class="empty-desc">${(err && err.message) || 'Lỗi tải danh sách User.'}</div></div>`;
+    } finally {
+      hideLoading();
+    }
+  }
+
+  function renderUsersList() {
+    const isMeOwner = Boolean(session && session.user && session.user.isOwner);
+    const ownerObj = managedUsers.find((u) => u.isOwner);
+    el.ownerSettingsCard.classList.toggle('hidden', !isMeOwner);
+    if (isMeOwner) {
+      el.currentOwnerEmailLabel.textContent = `Hiện tại: ${ownerObj ? ownerObj.email : (session.user.email || '')}`;
+    }
+
+    if (!managedUsers.length) {
+      el.usersListContainer.innerHTML = `<div class="empty-state"><div class="empty-title">Chưa có User nào</div></div>`;
+      return;
+    }
+
+    el.usersListContainer.innerHTML = managedUsers.map((u) => {
+      const lockOwner = Boolean(u.isOwner);
+      const dis = lockOwner ? 'disabled' : '';
+      const disCls = lockOwner ? 'disabled' : '';
+      return `
+        <article class="user-card" data-user-email="${u.email}">
+          <div class="user-card-head">
+            <div class="user-card-identity">
+              <div class="user-card-name">
+                <span>${u.fullName || u.email}</span>
+                ${lockOwner ? '<span class="owner-tag">Chủ hệ thống</span>' : (u.isAdmin ? '<span class="owner-tag">Admin</span>' : '')}
+              </div>
+              <span class="user-card-email">${u.email}</span>
+            </div>
+          </div>
+          <div class="perm-screen-list">
+            <div class="perm-screen-row">
+              <span class="perm-screen-name">Màn hình chính</span>
+              <div class="perm-screen-checks">
+                <label class="perm-inline-check ${disCls}">
+                  <input type="checkbox" data-perm="viewHome" ${u.viewHome ? 'checked' : ''} ${dis} />
+                  <span>Xem</span>
+                </label>
+              </div>
+            </div>
+            <div class="perm-screen-row">
+              <span class="perm-screen-name">Màn hình Gửi tiền</span>
+              <div class="perm-screen-checks">
+                <label class="perm-inline-check ${disCls}">
+                  <input type="checkbox" data-perm="addDeposit" ${u.addDeposit ? 'checked' : ''} ${dis} />
+                  <span>Thêm</span>
+                </label>
+              </div>
+            </div>
+            <div class="perm-screen-row">
+              <span class="perm-screen-name">Màn hình Rút tiền</span>
+              <div class="perm-screen-checks">
+                <label class="perm-inline-check ${disCls}">
+                  <input type="checkbox" data-perm="addWithdraw" ${u.addWithdraw ? 'checked' : ''} ${dis} />
+                  <span>Thêm</span>
+                </label>
+              </div>
+            </div>
+            <div class="perm-screen-row">
+              <span class="perm-screen-name">LS Tiền gửi</span>
+              <div class="perm-screen-checks">
+                <label class="perm-inline-check ${disCls}">
+                  <input type="checkbox" data-perm="viewDepositHistory" ${u.viewDepositHistory ? 'checked' : ''} ${dis} />
+                  <span>Xem</span>
+                </label>
+                <label class="perm-inline-check ${disCls}">
+                  <input type="checkbox" data-perm="deleteDeposit" ${u.deleteDeposit ? 'checked' : ''} ${dis} />
+                  <span>Xóa</span>
+                </label>
+              </div>
+            </div>
+            <div class="perm-screen-row">
+              <span class="perm-screen-name">LS Tiền rút</span>
+              <div class="perm-screen-checks">
+                <label class="perm-inline-check ${disCls}">
+                  <input type="checkbox" data-perm="viewWithdrawHistory" ${u.viewWithdrawHistory ? 'checked' : ''} ${dis} />
+                  <span>Xem</span>
+                </label>
+                <label class="perm-inline-check ${disCls}">
+                  <input type="checkbox" data-perm="deleteWithdraw" ${u.deleteWithdraw ? 'checked' : ''} ${dis} />
+                  <span>Xóa</span>
+                </label>
+              </div>
+            </div>
+            <div class="perm-screen-row">
+              <span class="perm-screen-name">Quản lý User</span>
+              <div class="perm-screen-checks">
+                <label class="perm-inline-check ${disCls}">
+                  <input type="checkbox" data-perm="isAdmin" ${u.isAdmin ? 'checked' : ''} ${dis} />
+                  <span>Admin</span>
+                </label>
+              </div>
+            </div>
+          </div>
+          ${lockOwner ? '' : `
+          <div class="user-card-footer">
+            <button type="button" class="btn-delete-user" data-delete-user="${u.email}">
+              Xóa User khỏi hệ thống
+            </button>
+          </div>
+          `}
+        </article>
+      `;
+    }).join('');
+  }
+
+  async function handleUpdateUserPerms(cardEl) {
+    const email = cardEl.dataset.userEmail;
+    const target = managedUsers.find((u) => u.email === email);
+    if (!target || target.isOwner) return;
+
+    const payload = {
+      action: 'update_user',
+      token: session.token,
+      email,
+      fullName: target.fullName,
+      viewHome: cardEl.querySelector('[data-perm="viewHome"]').checked,
+      addDeposit: cardEl.querySelector('[data-perm="addDeposit"]').checked,
+      addWithdraw: cardEl.querySelector('[data-perm="addWithdraw"]').checked,
+      viewDepositHistory: cardEl.querySelector('[data-perm="viewDepositHistory"]').checked,
+      deleteDeposit: cardEl.querySelector('[data-perm="deleteDeposit"]').checked,
+      viewWithdrawHistory: cardEl.querySelector('[data-perm="viewWithdrawHistory"]').checked,
+      deleteWithdraw: cardEl.querySelector('[data-perm="deleteWithdraw"]').checked,
+      isAdmin: cardEl.querySelector('[data-perm="isAdmin"]').checked,
+      active: true,
+    };
+
+    showLoading('Đang cập nhật quyền...');
+    try {
+      const json = await apiPost(payload);
+      if (!json || !json.ok) throw new Error((json && json.error) || 'Cập nhật thất bại');
+      managedUsers = json.users || managedUsers;
+      renderUsersList();
+      showToast(`Đã cập nhật quyền cho ${email}`, 'success');
+    } catch (err) {
+      showToast((err && err.message) || 'Lỗi cập nhật quyền User.', 'error');
+      renderUsersList();
+    } finally {
+      hideLoading();
+    }
+  }
+
+  async function handleDeleteUser(email) {
+    const ok = window.confirm(`Xóa tài khoản ${email} khỏi hệ thống?\nNgười này sẽ bị đăng xuất ngay lập tức và không thể đăng nhập lại.`);
+    if (!ok) return;
+
+    showLoading('Đang xóa User...');
+    try {
+      const json = await apiPost({ action: 'delete_user', token: session.token, email });
+      if (!json || !json.ok) throw new Error((json && json.error) || 'Xóa User thất bại');
+      managedUsers = json.users || managedUsers.filter((u) => u.email !== email);
+      renderUsersList();
+      showToast(`Đã xóa ${email} và đá khỏi hệ thống!`, 'success');
+    } catch (err) {
+      showToast((err && err.message) || 'Lỗi xóa User.', 'error');
+    } finally {
+      hideLoading();
+    }
+  }
+
+  async function handleChangeOwner() {
+    const newEmail = el.newOwnerEmailInput.value.trim().toLowerCase();
+    if (!newEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(newEmail)) {
+      showToast('Vui lòng nhập Gmail chủ mới hợp lệ.', 'error');
+      el.newOwnerEmailInput.focus();
+      return;
+    }
+
+    const ok = window.confirm(
+      `Chuyển quyền Chủ hệ thống sang ${newEmail}?\nSau khi đổi, mọi email duyệt quyền sẽ gửi về ${newEmail}.`
+    );
+    if (!ok) return;
+
+    el.btnChangeOwner.disabled = true;
+    showLoading('Đang chuyển tài khoản chủ...');
+    try {
+      const json = await apiPost({
+        action: 'change_owner',
+        token: session.token,
+        newOwnerEmail: newEmail,
+      });
+      if (!json || !json.ok) throw new Error((json && json.error) || 'Đổi tài khoản chủ thất bại');
+      if (json.user) {
+        saveSession({ token: session.token, user: json.user, offline: false });
+        applyRolePermissionsUI();
+      }
+      managedUsers = json.users || managedUsers;
+      el.newOwnerEmailInput.value = '';
+      renderUsersList();
+      showToast(`Đã đổi tài khoản chủ sang ${newEmail}!`, 'success');
+    } catch (err) {
+      showToast((err && err.message) || 'Lỗi khi đổi tài khoản chủ.', 'error');
+    } finally {
+      hideLoading();
+      el.btnChangeOwner.disabled = false;
+    }
+  }
+
+  // ==================== EXPORT / IMPORT (TXT & EXCEL CSV) ====================
+  function downloadTextFile(filename, content, mimeType) {
+    const blob = new Blob([content], { type: mimeType });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  }
+
+  function exportToExcelCsv() {
+    if (transactions.length === 0) {
+      showToast('Chưa có giao dịch nào để xuất Excel.', 'error');
+      return;
+    }
+    const sorted = sortTransactionsDesc(transactions);
+    const header = ['LoaiGiaoDich', 'Ngay', 'SoTien', 'LoaiTien'];
+    const rows = sorted.map((tx) => [
+      tx.type === 'deposit' ? 'GUI' : 'RUT',
+      tx.date,
+      tx.amount,
+      tx.currency,
+    ]);
+    // UTF-8 BOM (\uFEFF) so Microsoft Excel opens Vietnamese characters cleanly
+    const csvContent = '\uFEFF' + [header.join(','), ...rows.map((r) => r.join(','))].join('\r\n');
+    downloadTextFile(`vcb-digibank-${getTodayISO()}.csv`, csvContent, 'text/csv;charset=utf-8;');
+    showToast(`Đã xuất ${sorted.length} giao dịch ra file Excel (.csv)`, 'success');
+  }
+
+  function exportToTxt() {
+    if (transactions.length === 0) {
+      showToast('Chưa có giao dịch nào để xuất TXT.', 'error');
+      return;
+    }
+    const sorted = sortTransactionsDesc(transactions);
+    const lines = [
+      '# VCB DIGIBANK - DU LIEU GIAO DICH',
+      '# Dinh dang: LOAI|NGAY(YYYY-MM-DD)|SO_TIEN|LOAI_TIEN',
+      ...sorted.map((tx) => `${tx.type === 'deposit' ? 'GUI' : 'RUT'}|${tx.date}|${tx.amount}|${tx.currency}`),
+    ];
+    downloadTextFile(`vcb-digibank-${getTodayISO()}.txt`, lines.join('\r\n'), 'text/plain;charset=utf-8;');
+    showToast(`Đã xuất ${sorted.length} giao dịch ra file TXT (.txt)`, 'success');
+  }
+
+  function parseImportedFileContent(text) {
+    const cleanText = text.replace(/^\uFEFF/, '');
+    const lines = cleanText.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    const parsed = [];
+
+    for (const line of lines) {
+      if (line.startsWith('#')) continue;
+      // Support pipe-delimited (.txt) or comma/semicolon-delimited (.csv)
+      const sep = line.includes('|') ? '|' : (line.includes(';') ? ';' : ',');
+      const parts = line.split(sep).map((p) => p.trim().replace(/^"|"$/g, ''));
+      if (parts.length < 4) continue;
+
+      const rawType = parts[0].toUpperCase();
+      if (rawType === 'LOAIGIAODICH' || rawType === 'TYPE' || rawType === 'LOAI') continue;
+
+      let type = null;
+      if (rawType === 'GUI' || rawType === 'DEPOSIT' || rawType === 'GỬI') type = 'deposit';
+      else if (rawType === 'RUT' || rawType === 'WITHDRAW' || rawType === 'RÚT') type = 'withdraw';
+      if (!type) continue;
+
+      // Accept YYYY-MM-DD or DD/MM/YYYY
+      let dateStr = parts[1];
+      if (/^\d{2}\/\d{2}\/\d{4}$/.test(dateStr)) {
+        const [d, m, y] = dateStr.split('/');
+        dateStr = `${y}-${m}-${d}`;
+      }
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) continue;
+
+      const currency = (parts[3] || 'VND').toUpperCase();
+      const amount = Number(parts[2].replace(/,/g, ''));
+      if (!Number.isFinite(amount) || amount <= 0) continue;
+
+      parsed.push({
+        id: `imp_${Date.now()}_${Math.random().toString(36).slice(2, 7)}_${parsed.length}`,
+        type,
+        date: dateStr,
+        amount: Math.round(amount * 100) / 100,
+        currency: SUPPORTED_CURRENCIES.includes(currency) ? currency : 'VND',
+        createdAt: Date.now() - parsed.length,
+      });
+    }
+
+    return parsed;
+  }
+
+  function handleImportFile(event) {
+    const file = event.target.files && event.target.files[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = async () => {
+      const imported = parseImportedFileContent(String(reader.result || ''));
+      event.target.value = '';
+
+      if (imported.length === 0) {
+        showToast('Không đọc được giao dịch hợp lệ từ file.', 'error');
+        return;
+      }
+
+      const modeEl = document.querySelector('input[name="importMode"]:checked');
+      const mode = modeEl ? modeEl.value : 'merge';
+
+      if (mode === 'replace') {
+        transactions = imported;
+      } else {
+        transactions = [...imported, ...transactions];
+      }
+
+      saveTransactions();
+      renderAll();
+      closeDataModal();
+      await pushActionToSheets(
+        { action: 'sync_all', transactions },
+        { silent: false, loadingMsg: 'Đang nhập & đồng bộ dữ liệu...' }
+      );
+      showToast(`Đã nhập ${imported.length} giao dịch — Đã cập nhật số dư!`, 'success');
+    };
+    reader.onerror = () => {
+      event.target.value = '';
+      showToast('Lỗi đọc file, vui lòng thử lại.', 'error');
+    };
+    reader.readAsText(file, 'UTF-8');
+  }
+
+  function openDataModal() {
+    el.sheetsUrlInput.value = sheetsUrl;
+    updateSheetsStatusUI();
+    el.dataModal.classList.remove('hidden');
+  }
+
+  function closeDataModal() {
+    el.dataModal.classList.add('hidden');
+  }
+
+  // ==================== DEMO DATA ====================
+  async function seedDemoData() {
+    const today = new Date();
+    const fmt = (d) => {
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      return `${y}-${m}-${day}`;
+    };
+    const daysAgo = (n) => {
+      const d = new Date(today);
+      d.setDate(d.getDate() - n);
+      return fmt(d);
+    };
+
+    const sample = [
+      { id: `demo_1_${Date.now()}`, type: 'deposit', date: daysAgo(0), amount: 15000000, currency: 'VND', createdAt: Date.now() - 1000 },
+      { id: `demo_2_${Date.now()}`, type: 'withdraw', date: daysAgo(1), amount: 2500000, currency: 'VND', createdAt: Date.now() - 2000 },
+      { id: `demo_3_${Date.now()}`, type: 'deposit', date: daysAgo(5), amount: 8000000, currency: 'VND', createdAt: Date.now() - 3000 },
+      { id: `demo_4_${Date.now()}`, type: 'withdraw', date: daysAgo(32), amount: 4000000, currency: 'VND', createdAt: Date.now() - 4000 },
+      { id: `demo_5_${Date.now()}`, type: 'deposit', date: daysAgo(35), amount: 12000000, currency: 'VND', createdAt: Date.now() - 5000 },
+      { id: `demo_6_${Date.now()}`, type: 'deposit', date: daysAgo(2), amount: 500, currency: 'USD', createdAt: Date.now() - 6000 },
+    ];
+
+    transactions = [...sample, ...transactions];
+    saveTransactions();
+    renderAll();
+    await pushActionToSheets(
+      { action: 'sync_all', transactions },
+      { silent: false, loadingMsg: 'Đang tạo dữ liệu mẫu...' }
+    );
+    showToast('Đã thêm 6 giao dịch mẫu để trải nghiệm!', 'success');
+  }
+
+  // ==================== TOAST ====================
+  function showToast(message, variant = 'success') {
+    clearTimeout(toastTimer);
+    el.toast.textContent = message;
+    el.toast.className = `toast ${variant}`;
+    toastTimer = setTimeout(() => {
+      el.toast.classList.add('hidden');
+    }, 2800);
+  }
+
+  // ==================== CURRENCY CHIP SETUP ====================
+  function setupCurrencyChips(chipsContainer, hiddenInput, suffixEl, quickAmtContainer, amountInput) {
+    chipsContainer.addEventListener('click', (e) => {
+      const chip = e.target.closest('.chip');
+      if (!chip) return;
+      const currency = chip.dataset.currency;
+      hiddenInput.value = currency;
+      suffixEl.textContent = currency;
+      chipsContainer.querySelectorAll('.chip').forEach((c) => {
+        c.classList.toggle('active', c === chip);
+      });
+      amountInput.value = '';
+      renderQuickAmounts(quickAmtContainer, currency, amountInput);
+    });
+    renderQuickAmounts(quickAmtContainer, hiddenInput.value, amountInput);
+  }
+
+  // ==================== INIT & EVENT LISTENERS ====================
+  function init() {
+    // Header date
+    const now = new Date();
+    el.headerDate.textContent = now.toLocaleDateString('vi-VN', {
+      weekday: 'long',
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+    });
+
+    // Default dates to today
+    const todayISO = getTodayISO();
+    el.depositDate.value = todayISO;
+    el.withdrawDate.value = todayISO;
+
+    // Navigation clicks (bottom nav + quick actions + metric boxes)
+    document.addEventListener('click', (e) => {
+      const navTarget = e.target.closest('[data-nav]');
+      if (navTarget) {
+        navigateTo(navTarget.dataset.nav);
+        return;
+      }
+
+      const switchCurBtn = e.target.closest('[data-switch-currency]');
+      if (switchCurBtn) {
+        selectedHomeCurrency = switchCurBtn.dataset.switchCurrency;
+        renderHome();
+        return;
+      }
+
+      const delBtn = e.target.closest('[data-delete-id]');
+      if (delBtn) {
+        openDeleteModal(delBtn.dataset.deleteId);
+      }
+    });
+
+    // Home controls
+    el.homeCurrencySelect.addEventListener('change', () => {
+      selectedHomeCurrency = el.homeCurrencySelect.value;
+      renderHome();
+    });
+
+    el.btnToggleBalance.addEventListener('click', () => {
+      hideBalance = !hideBalance;
+      el.iconEyeOpen.classList.toggle('hidden', hideBalance);
+      el.iconEyeClosed.classList.toggle('hidden', !hideBalance);
+      renderHome();
+    });
+
+    el.btnSeedDemo.addEventListener('click', seedDemoData);
+    el.btnLogout.addEventListener('click', handleLogout);
+    el.btnOpenDataModal.addEventListener('click', openDataModal);
+    el.btnOpenDataInline.addEventListener('click', openDataModal);
+    el.btnCloseDataModal.addEventListener('click', closeDataModal);
+
+    // Login events
+    el.btnLoginSettings.addEventListener('click', () => {
+      el.loginSheetsDetails.classList.toggle('hidden');
+      if (!el.loginSheetsDetails.classList.contains('hidden')) {
+        el.loginSheetsUrl.focus();
+      }
+    });
+    el.btnSaveLoginConfig.addEventListener('click', () => {
+      saveSheetsUrl(el.loginSheetsUrl.value.trim());
+      saveGoogleClientId(el.loginGoogleClientId.value.trim());
+      el.loginSheetsDetails.classList.add('hidden');
+      showToast('Đã lưu cấu hình kết nối!', 'success');
+    });
+    el.btnRefreshUsers.addEventListener('click', loadUsersList);
+    el.btnChangeOwner.addEventListener('click', handleChangeOwner);
+    el.usersListContainer.addEventListener('change', (e) => {
+      const cb = e.target.closest('input[data-perm]');
+      if (!cb) return;
+      const card = cb.closest('.user-card');
+      if (card) handleUpdateUserPerms(card);
+    });
+    el.usersListContainer.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-delete-user]');
+      if (!btn) return;
+      handleDeleteUser(btn.dataset.deleteUser);
+    });
+    el.loginForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      if (!el.loginStepEmail.classList.contains('hidden')) {
+        handleSendOtp();
+      } else if (!el.loginStepOtp.classList.contains('hidden')) {
+        handleVerifyOtp();
+      }
+    });
+    el.btnVerifyOtp.addEventListener('click', handleVerifyOtp);
+    el.btnResendOtp.addEventListener('click', handleSendOtp);
+    el.btnBackToEmail.addEventListener('click', () => setLoginStep('email'));
+    el.btnReqBackToEmail.addEventListener('click', () => setLoginStep('email'));
+    el.btnRequestAccess.addEventListener('click', handleRequestAccess);
+    el.btnUseOffline.addEventListener('click', () => {
+      saveSession({
+        token: '',
+        user: { email: 'offline', fullName: 'Chế độ Offline', role: 'admin' },
+        offline: true,
+      });
+      showAppScreen();
+      showToast('Đang dùng chế độ Offline (lưu trên trình duyệt).', 'success');
+    });
+    el.btnSaveAndPullSheets.addEventListener('click', async () => {
+      const url = el.sheetsUrlInput.value.trim();
+      saveSheetsUrl(url);
+      if (!url) {
+        showToast('Đã ngắt kết nối Google Sheets (chỉ lưu trên máy).', 'success');
+        return;
+      }
+      await pullFromSheets({ silent: false });
+    });
+    el.btnPushSheets.addEventListener('click', async () => {
+      const url = el.sheetsUrlInput.value.trim();
+      if (!url) {
+        showToast('Vui lòng dán link Web App Google Sheets trước.', 'error');
+        el.sheetsUrlInput.focus();
+        return;
+      }
+      saveSheetsUrl(url);
+      await pushActionToSheets({ action: 'sync_all', transactions }, { silent: false });
+    });
+    el.btnExportExcel.addEventListener('click', exportToExcelCsv);
+    el.btnExportTxt.addEventListener('click', exportToTxt);
+    el.importFileInput.addEventListener('change', handleImportFile);
+    el.dataModal.addEventListener('click', (e) => {
+      if (e.target === el.dataModal) closeDataModal();
+    });
+
+    // Currency chips & live formatting
+    setupCurrencyChips(
+      el.depositCurrencyChips,
+      el.depositCurrency,
+      el.depositAmountSuffix,
+      el.depositQuickAmounts,
+      el.depositAmount
+    );
+    setupCurrencyChips(
+      el.withdrawCurrencyChips,
+      el.withdrawCurrency,
+      el.withdrawAmountSuffix,
+      el.withdrawQuickAmounts,
+      el.withdrawAmount
+    );
+
+    el.depositAmount.addEventListener('input', () => {
+      formatAmountInputLive(el.depositAmount, el.depositCurrency.value);
+      hideError(el.depositError);
+    });
+
+    el.withdrawAmount.addEventListener('input', () => {
+      formatAmountInputLive(el.withdrawAmount, el.withdrawCurrency.value);
+      hideError(el.withdrawError);
+    });
+
+    // Forms submit
+    el.depositForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      handleTransactionSubmit('deposit');
+    });
+
+    el.withdrawForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      handleTransactionSubmit('withdraw');
+    });
+
+    // History filters
+    el.depositFilterMonth.addEventListener('change', () => renderHistoryTab('deposit'));
+    el.depositFilterCurrency.addEventListener('change', () => renderHistoryTab('deposit'));
+    el.withdrawFilterMonth.addEventListener('change', () => renderHistoryTab('withdraw'));
+    el.withdrawFilterCurrency.addEventListener('change', () => renderHistoryTab('withdraw'));
+
+    // Delete modal
+    el.btnCancelDelete.addEventListener('click', closeDeleteModal);
+    el.btnConfirmDelete.addEventListener('click', confirmDelete);
+    el.deleteModal.addEventListener('click', (e) => {
+      if (e.target === el.deleteModal) closeDeleteModal();
+    });
+
+    if (session && session.user) {
+      showAppScreen();
+      if (sheetsUrl && !session.offline && session.token) {
+        pullFromSheets({ silent: false });
+      }
+    } else {
+      showLoginScreen();
+    }
+  }
+
+  init();
+})();

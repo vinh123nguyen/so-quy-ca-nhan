@@ -1,0 +1,817 @@
+// ==========================================================
+// SO QUY CA NHAN - GOOGLE SHEETS SYNC + GMAIL OTP + PHAN QUYEN TUNG MAN HINH
+// Tự động tạo / nâng cấp 2 sheet:
+//   1. Transactions: id | type | date | amount | currency | createdAt
+//   2. Users:
+//      email | fullName | viewHome | addDeposit | addWithdraw |
+//      viewDepositHistory | deleteDeposit | viewWithdrawHistory | deleteWithdraw |
+//      isAdmin | active | createdAt
+// ==========================================================
+
+const DEFAULT_OWNER_EMAIL = 'quangvinh24689@gmail.com';
+const TX_SHEET_NAME = 'Transactions';
+const TX_HEADERS = ['id', 'type', 'date', 'amount', 'currency', 'createdAt'];
+
+const USER_SHEET_NAME = 'Users';
+const USER_HEADERS = [
+  'email',
+  'fullName',
+  'viewHome',
+  'addDeposit',
+  'addWithdraw',
+  'viewDepositHistory',
+  'deleteDeposit',
+  'viewWithdrawHistory',
+  'deleteWithdraw',
+  'isAdmin',
+  'active',
+  'createdAt',
+];
+
+const TOKEN_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 ngày
+const OTP_TTL_SECONDS = 300; // 5 phút
+const REQ_TTL_MS = 48 * 60 * 60 * 1000; // 48 giờ
+
+function getOwnerEmail() {
+  const saved = PropertiesService.getScriptProperties().getProperty('OWNER_EMAIL');
+  if (saved && isValidEmail(saved)) {
+    return String(saved).trim().toLowerCase();
+  }
+  return DEFAULT_OWNER_EMAIL.trim().toLowerCase();
+}
+
+function isTruthy(val) {
+  if (val === true) return true;
+  const s = String(val || '').trim().toUpperCase();
+  return s === 'TRUE' || s === '1' || s === 'YES' || s === 'CO' || s === 'CÓ';
+}
+
+function getOrCreateTxSheet() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sheet = ss.getSheetByName(TX_SHEET_NAME);
+  if (!sheet) {
+    sheet = ss.insertSheet(TX_SHEET_NAME);
+  }
+  if (sheet.getLastRow() === 0) {
+    sheet.appendRow(TX_HEADERS);
+    sheet.getRange(1, 1, 1, TX_HEADERS.length).setFontWeight('bold');
+  }
+  return sheet;
+}
+
+function getOrCreateUserSheet() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sheet = ss.getSheetByName(USER_SHEET_NAME);
+  if (!sheet) {
+    sheet = ss.insertSheet(USER_SHEET_NAME);
+  }
+  if (sheet.getLastRow() === 0) {
+    sheet.appendRow(USER_HEADERS);
+    sheet.getRange(1, 1, 1, USER_HEADERS.length).setFontWeight('bold');
+    const ownerEmail = getOwnerEmail();
+    if (ownerEmail) {
+      sheet.appendRow([
+        ownerEmail, 'Chủ tài khoản',
+        true, true, true, true, true, true, true, true, true,
+        new Date().toISOString(),
+      ]);
+    }
+    return sheet;
+  }
+
+  // Tự động nâng cấp nếu sheet Users đang ở định dạng cũ (chưa có cột viewHome)
+  const firstHeader = String(sheet.getRange(1, 3).getValue() || '').trim();
+  if (firstHeader !== 'viewHome') {
+    const lastRow = sheet.getLastRow();
+    const oldCols = sheet.getLastColumn();
+    const migrated = [];
+    if (lastRow > 1) {
+      const oldRows = sheet.getRange(2, 1, lastRow - 1, oldCols).getValues();
+      for (let i = 0; i < oldRows.length; i++) {
+        const r = oldRows[i];
+        const em = String(r[0] || '').trim().toLowerCase();
+        if (!em) continue;
+        const name = String(r[1] || em).trim();
+        const isOwner = em === getOwnerEmail();
+        const oldView = isOwner ? true : isTruthy(r[2]);
+        const oldAdd = isOwner ? true : isTruthy(r[3]);
+        const oldDel = isOwner ? true : isTruthy(r[4]);
+        const oldAdmin = isOwner ? true : (oldCols >= 8 ? isTruthy(r[5]) : false);
+        const oldActive = isOwner ? true : (oldCols >= 8 ? isTruthy(r[6]) : isTruthy(r[5]));
+        const created = String(r[oldCols - 1] || new Date().toISOString());
+        migrated.push([
+          em, name,
+          oldView, oldAdd, oldAdd,
+          oldView, oldDel,
+          oldView, oldDel,
+          oldAdmin, oldActive,
+          created,
+        ]);
+      }
+    }
+    sheet.clear();
+    sheet.getRange(1, 1, 1, USER_HEADERS.length).setValues([USER_HEADERS]).setFontWeight('bold');
+    if (migrated.length > 0) {
+      sheet.getRange(2, 1, migrated.length, USER_HEADERS.length).setValues(migrated);
+    }
+  }
+
+  return sheet;
+}
+
+function jsonOutput(obj) {
+  return ContentService
+    .createTextOutput(JSON.stringify(obj))
+    .setMimeType(ContentService.MimeType.JSON);
+}
+
+function htmlPage(title, heading, message, isSuccess) {
+  const color = isSuccess ? '#006837' : '#c62828';
+  const bg = isSuccess ? '#eef9f2' : '#fdeeee';
+  const html = '<!DOCTYPE html><html lang="vi"><head><meta charset="UTF-8">'
+    + '<meta name="viewport" content="width=device-width,initial-scale=1">'
+    + '<title>' + title + '</title>'
+    + '<style>body{font-family:-apple-system,Segoe UI,sans-serif;background:#f1f5f3;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;padding:20px;}'
+    + '.card{max-width:440px;width:100%;background:#fff;border-radius:18px;padding:28px 24px;text-align:center;box-shadow:0 12px 32px rgba(0,50,25,.12);}'
+    + '.badge{display:inline-block;padding:8px 16px;border-radius:999px;background:' + bg + ';color:' + color + ';font-weight:700;font-size:13px;margin-bottom:14px;}'
+    + 'h1{margin:0 0 10px;font-size:20px;color:#10241b;}p{margin:0;font-size:14px;color:#4a6056;line-height:1.55;}</style>'
+    + '</head><body><div class="card"><div class="badge">Sổ Quỹ Cá Nhân</div>'
+    + '<h1>' + heading + '</h1><p>' + message + '</p></div></body></html>';
+  return HtmlService.createHtmlOutput(html).setTitle(title);
+}
+
+function normalizeDateCell(val) {
+  if (val instanceof Date) {
+    return Utilities.formatDate(val, Session.getScriptTimeZone(), 'yyyy-MM-dd');
+  }
+  return String(val || '').trim();
+}
+
+function isValidEmail(email) {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(email || '').trim());
+}
+
+function readAllUsers() {
+  const sheet = getOrCreateUserSheet();
+  const lastRow = sheet.getLastRow();
+  if (lastRow <= 1) return [];
+
+  const values = sheet.getRange(2, 1, lastRow - 1, USER_HEADERS.length).getValues();
+  const ownerEmail = getOwnerEmail();
+  const list = [];
+
+  for (let i = 0; i < values.length; i++) {
+    const row = values[i];
+    const rowEmail = String(row[0] || '').trim().toLowerCase();
+    if (!rowEmail) continue;
+    const isOwner = rowEmail === ownerEmail;
+    list.push({
+      rowIndex: i + 2,
+      email: rowEmail,
+      fullName: String(row[1] || rowEmail).trim(),
+      viewHome: isOwner ? true : isTruthy(row[2]),
+      addDeposit: isOwner ? true : isTruthy(row[3]),
+      addWithdraw: isOwner ? true : isTruthy(row[4]),
+      viewDepositHistory: isOwner ? true : isTruthy(row[5]),
+      deleteDeposit: isOwner ? true : isTruthy(row[6]),
+      viewWithdrawHistory: isOwner ? true : isTruthy(row[7]),
+      deleteWithdraw: isOwner ? true : isTruthy(row[8]),
+      isAdmin: isOwner ? true : isTruthy(row[9]),
+      active: isOwner ? true : isTruthy(row[10]),
+      isOwner: isOwner,
+      createdAt: String(row[11] || ''),
+    });
+  }
+  return list;
+}
+
+function findUserByEmail(email) {
+  const target = String(email || '').trim().toLowerCase();
+  const users = readAllUsers();
+  for (let i = 0; i < users.length; i++) {
+    if (users[i].email === target) return users[i];
+  }
+  return null;
+}
+
+function toPublicUser(user) {
+  return {
+    email: user.email,
+    fullName: user.fullName,
+    viewHome: Boolean(user.viewHome),
+    addDeposit: Boolean(user.addDeposit),
+    addWithdraw: Boolean(user.addWithdraw),
+    viewDepositHistory: Boolean(user.viewDepositHistory),
+    deleteDeposit: Boolean(user.deleteDeposit),
+    viewWithdrawHistory: Boolean(user.viewWithdrawHistory),
+    deleteWithdraw: Boolean(user.deleteWithdraw),
+    isAdmin: Boolean(user.isAdmin),
+    active: Boolean(user.active),
+    isOwner: Boolean(user.isOwner),
+  };
+}
+
+function upsertApprovedUser(email, fullName, perms) {
+  const sheet = getOrCreateUserSheet();
+  const cleanEmail = String(email || '').trim().toLowerCase();
+  const cleanName = String(fullName || cleanEmail).trim();
+
+  const rowData = [
+    cleanName,
+    Boolean(perms.viewHome),
+    Boolean(perms.addDeposit),
+    Boolean(perms.addWithdraw),
+    Boolean(perms.viewDepositHistory),
+    Boolean(perms.deleteDeposit),
+    Boolean(perms.viewWithdrawHistory),
+    Boolean(perms.deleteWithdraw),
+    Boolean(perms.isAdmin),
+    true,
+  ];
+
+  const existing = findUserByEmail(cleanEmail);
+  if (existing) {
+    sheet.getRange(existing.rowIndex, 2, 1, rowData.length).setValues([rowData]);
+  } else {
+    sheet.appendRow([cleanEmail].concat(rowData).concat([new Date().toISOString()]));
+  }
+}
+
+function revokeUserSessions(email) {
+  const target = String(email || '').trim().toLowerCase();
+  const props = PropertiesService.getScriptProperties();
+  const all = props.getProperties();
+  const keys = Object.keys(all);
+  for (let i = 0; i < keys.length; i++) {
+    const k = keys[i];
+    if (k.indexOf('SESSION_') !== 0) continue;
+    try {
+      const sess = JSON.parse(all[k]);
+      if (sess && String(sess.email || '').trim().toLowerCase() === target) {
+        props.deleteProperty(k);
+      }
+    } catch (e) {}
+  }
+  CacheService.getScriptCache().remove('OTP_' + target);
+}
+
+function createSessionToken(user) {
+  const token = Utilities.getUuid().replace(/-/g, '') + Utilities.getUuid().replace(/-/g, '');
+  const props = PropertiesService.getScriptProperties();
+  props.setProperty('SESSION_' + token, JSON.stringify({
+    email: user.email,
+    exp: Date.now() + TOKEN_TTL_MS,
+  }));
+  return token;
+}
+
+function validateSessionToken(token) {
+  if (!token) return null;
+  const props = PropertiesService.getScriptProperties();
+  const raw = props.getProperty('SESSION_' + String(token).trim());
+  if (!raw) return null;
+
+  try {
+    const sess = JSON.parse(raw);
+    if (!sess || !sess.email || Date.now() > Number(sess.exp || 0)) {
+      props.deleteProperty('SESSION_' + String(token).trim());
+      return null;
+    }
+    const user = findUserByEmail(sess.email);
+    if (!user || !user.active) {
+      props.deleteProperty('SESSION_' + String(token).trim());
+      return null;
+    }
+    return user;
+  } catch (e) {
+    return null;
+  }
+}
+
+function readAllTransactions() {
+  const sheet = getOrCreateTxSheet();
+  const lastRow = sheet.getLastRow();
+  if (lastRow <= 1) return [];
+
+  const values = sheet.getRange(2, 1, lastRow - 1, TX_HEADERS.length).getValues();
+  const data = [];
+
+  for (let i = 0; i < values.length; i++) {
+    const row = values[i];
+    const id = String(row[0] || '').trim();
+    const type = String(row[1] || '').trim();
+    const date = normalizeDateCell(row[2]);
+    const amount = Number(row[3]);
+    const currency = String(row[4] || 'VND').trim().toUpperCase();
+    const createdAt = Number(row[5]) || Date.now();
+
+    if (!id || (type !== 'deposit' && type !== 'withdraw') || !date || !isFinite(amount) || amount <= 0) {
+      continue;
+    }
+    data.push({ id, type, date, amount, currency, createdAt });
+  }
+  return data;
+}
+
+function getTransactionsForUser(user) {
+  if (!user) return [];
+  const all = readAllTransactions();
+  if (user.viewHome) return all;
+  return all.filter(function (tx) {
+    if (tx.type === 'deposit') return Boolean(user.viewDepositHistory);
+    if (tx.type === 'withdraw') return Boolean(user.viewWithdrawHistory);
+    return false;
+  });
+}
+
+function resolvePresetPermissions(preset) {
+  if (preset === 'access_only') {
+    return {
+      viewHome: false, addDeposit: false, addWithdraw: false,
+      viewDepositHistory: false, deleteDeposit: false,
+      viewWithdrawHistory: false, deleteWithdraw: false,
+      isAdmin: false,
+      label: 'Chỉ vào (Tất cả quyền đang tắt — Admin tự cấp sau)',
+    };
+  }
+  if (preset === 'full') {
+    return {
+      viewHome: true, addDeposit: true, addWithdraw: true,
+      viewDepositHistory: true, deleteDeposit: true,
+      viewWithdrawHistory: true, deleteWithdraw: true,
+      isAdmin: false,
+      label: 'Toàn quyền sử dụng (Tất cả màn hình)',
+    };
+  }
+  if (preset === 'add_only') {
+    return {
+      viewHome: false, addDeposit: true, addWithdraw: true,
+      viewDepositHistory: false, deleteDeposit: false,
+      viewWithdrawHistory: false, deleteWithdraw: false,
+      isAdmin: false,
+      label: 'Chỉ thêm Gửi/Rút (Ẩn số dư & lịch sử)',
+    };
+  }
+  return {
+    viewHome: true, addDeposit: false, addWithdraw: false,
+    viewDepositHistory: true, deleteDeposit: false,
+    viewWithdrawHistory: true, deleteWithdraw: false,
+    isAdmin: false,
+    label: 'Chỉ xem',
+  };
+}
+
+function doGet(e) {
+  try {
+    getOrCreateUserSheet();
+    getOrCreateTxSheet();
+
+    const params = (e && e.parameter) ? e.parameter : {};
+    const action = String(params.action || '').trim();
+
+    if (action === 'approve' || action === 'reject') {
+      const reqToken = String(params.req || '').trim();
+      const props = PropertiesService.getScriptProperties();
+      const key = 'ACCESS_REQ_' + reqToken;
+      const raw = props.getProperty(key);
+
+      if (!raw) {
+        return htmlPage(
+          'Yêu cầu không tồn tại',
+          'Liên kết đã hết hạn hoặc đã được xử lý',
+          'Yêu cầu cấp quyền này không còn hiệu lực.',
+          false
+        );
+      }
+
+      const reqData = JSON.parse(raw);
+      props.deleteProperty(key);
+
+      if (Date.now() > Number(reqData.exp || 0)) {
+        return htmlPage(
+          'Yêu cầu đã hết hạn',
+          'Liên kết duyệt đã hết hạn',
+          'Vui lòng yêu cầu người dùng gửi lại yêu cầu mới.',
+          false
+        );
+      }
+
+      if (action === 'reject') {
+        return htmlPage(
+          'Đã từ chối yêu cầu',
+          'Đã từ chối cấp quyền',
+          'Email <strong>' + reqData.email + '</strong> không được thêm vào hệ thống.',
+          false
+        );
+      }
+
+      const preset = resolvePresetPermissions(String(params.preset || 'view_only'));
+      upsertApprovedUser(reqData.email, reqData.fullName, preset);
+
+      try {
+        MailApp.sendEmail({
+          to: reqData.email,
+          subject: '[Sổ Quỹ] Tài khoản của bạn đã được cấp quyền truy cập',
+          htmlBody: '<div style="font-family:Arial,sans-serif;max-width:480px;padding:20px;border:1px solid #e3ebe6;border-radius:14px;">'
+            + '<h2 style="color:#006837;margin-top:0;">Cấp quyền thành công!</h2>'
+            + '<p>Email <strong>' + reqData.email + '</strong> đã được duyệt quyền: <strong>' + preset.label + '</strong>.</p>'
+            + '<p>Bạn có thể quay lại web Sổ Quỹ và đăng nhập bằng Gmail ngay bây giờ.</p>'
+            + '</div>',
+        });
+      } catch (mailErr) {}
+
+      return htmlPage(
+        'Đã duyệt cấp quyền',
+        'Cấp quyền truy cập thành công!',
+        'Đã lưu <strong>' + reqData.email + '</strong> với quyền <strong>' + preset.label + '</strong> vào sheet <code>Users</code>.',
+        true
+      );
+    }
+
+    const token = String(params.token || '').trim();
+    const user = validateSessionToken(token);
+    if (!user) {
+      return jsonOutput({ ok: false, unauthorized: true, error: 'Tài khoản không còn quyền truy cập hoặc phiên đã hết hạn.' });
+    }
+
+    return jsonOutput({
+      ok: true,
+      user: toPublicUser(user),
+      data: getTransactionsForUser(user),
+    });
+  } catch (err) {
+    return jsonOutput({ ok: false, error: String(err) });
+  }
+}
+
+function doPost(e) {
+  try {
+    getOrCreateUserSheet();
+    const sheet = getOrCreateTxSheet();
+
+    const raw = (e && e.postData && e.postData.contents) ? e.postData.contents : '{}';
+    const payload = JSON.parse(raw);
+    const action = payload.action;
+
+    // 0. Đăng nhập 1 chạm bằng Google (Sign in with Google ID Token)
+    if (action === 'google_login') {
+      const idToken = String(payload.idToken || '').trim();
+      if (!idToken) {
+        return jsonOutput({ ok: false, error: 'Thiếu mã xác thực Google.' });
+      }
+
+      const resp = UrlFetchApp.fetch(
+        'https://oauth2.googleapis.com/tokeninfo?id_token=' + encodeURIComponent(idToken),
+        { muteHttpExceptions: true }
+      );
+      if (resp.getResponseCode() !== 200) {
+        return jsonOutput({ ok: false, error: 'Phiên đăng nhập Google không hợp lệ hoặc đã hết hạn.' });
+      }
+
+      const info = JSON.parse(resp.getContentText() || '{}');
+      const email = String(info.email || '').trim().toLowerCase();
+      const verified = String(info.email_verified || '').toLowerCase() === 'true';
+      if (!email || !verified) {
+        return jsonOutput({ ok: false, error: 'Không xác thực được Gmail từ Google.' });
+      }
+
+      const user = findUserByEmail(email);
+      if (!user) {
+        return jsonOutput({
+          ok: false,
+          notRegistered: true,
+          email: email,
+          error: 'Gmail này chưa được cấp quyền truy cập.',
+        });
+      }
+      if (!user.active) {
+        return jsonOutput({ ok: false, error: 'Tài khoản Gmail này hiện đang bị khóa.' });
+      }
+
+      const token = createSessionToken(user);
+      return jsonOutput({
+        ok: true,
+        token: token,
+        user: toPublicUser(user),
+        data: getTransactionsForUser(user),
+      });
+    }
+
+    if (action === 'send_otp') {
+      const email = String(payload.email || '').trim().toLowerCase();
+      if (!isValidEmail(email)) {
+        return jsonOutput({ ok: false, error: 'Vui lòng nhập địa chỉ Gmail hợp lệ.' });
+      }
+
+      const user = findUserByEmail(email);
+      if (!user) {
+        return jsonOutput({
+          ok: false,
+          notRegistered: true,
+          email: email,
+          error: 'Gmail này chưa được cấp quyền truy cập.',
+        });
+      }
+      if (!user.active) {
+        return jsonOutput({ ok: false, error: 'Tài khoản Gmail này hiện đang bị khóa.' });
+      }
+
+      const otp = String(Math.floor(100000 + Math.random() * 900000));
+      CacheService.getScriptCache().put('OTP_' + email, otp, OTP_TTL_SECONDS);
+
+      MailApp.sendEmail({
+        to: email,
+        subject: '[Sổ Quỹ] Mã xác thực đăng nhập (OTP): ' + otp,
+        htmlBody: '<div style="font-family:Arial,sans-serif;max-width:460px;padding:20px;border:1px solid #e3ebe6;border-radius:14px;">'
+          + '<h2 style="color:#006837;margin-top:0;">Sổ Quỹ - Mã xác thực OTP</h2>'
+          + '<p>Mã OTP đăng nhập cho tài khoản <strong>' + email + '</strong> là:</p>'
+          + '<div style="font-size:32px;font-weight:800;letter-spacing:6px;color:#006837;background:#eef9f2;padding:14px;border-radius:10px;text-align:center;margin:14px 0;">' + otp + '</div>'
+          + '<p style="font-size:12px;color:#5b7267;">Mã có hiệu lực trong 5 phút. Không chia sẻ mã này cho người khác.</p>'
+          + '</div>',
+      });
+
+      return jsonOutput({ ok: true, email: email, message: 'Đã gửi mã OTP 6 số về Gmail của bạn.' });
+    }
+
+    if (action === 'verify_otp') {
+      const email = String(payload.email || '').trim().toLowerCase();
+      const otp = String(payload.otp || '').trim();
+      if (!email || !otp) {
+        return jsonOutput({ ok: false, error: 'Vui lòng nhập mã OTP 6 số.' });
+      }
+
+      const cachedOtp = CacheService.getScriptCache().get('OTP_' + email);
+      if (!cachedOtp || cachedOtp !== otp) {
+        return jsonOutput({ ok: false, error: 'Mã OTP không đúng hoặc đã hết hạn.' });
+      }
+
+      const user = findUserByEmail(email);
+      if (!user || !user.active) {
+        return jsonOutput({ ok: false, error: 'Tài khoản không có quyền truy cập.' });
+      }
+
+      CacheService.getScriptCache().remove('OTP_' + email);
+      const token = createSessionToken(user);
+      return jsonOutput({
+        ok: true,
+        token: token,
+        user: toPublicUser(user),
+        data: getTransactionsForUser(user),
+      });
+    }
+
+    if (action === 'request_access') {
+      const email = String(payload.email || '').trim().toLowerCase();
+      const fullName = email;
+      if (!isValidEmail(email)) {
+        return jsonOutput({ ok: false, error: 'Địa chỉ Gmail không hợp lệ.' });
+      }
+
+      const existing = findUserByEmail(email);
+      if (existing && existing.active) {
+        return jsonOutput({ ok: true, alreadyApproved: true, message: 'Gmail này đã có quyền truy cập, bạn có thể đăng nhập ngay.' });
+      }
+
+      const ownerEmail = getOwnerEmail();
+      const webAppUrl = ScriptApp.getService().getUrl();
+      const reqToken = Utilities.getUuid().replace(/-/g, '');
+
+      PropertiesService.getScriptProperties().setProperty('ACCESS_REQ_' + reqToken, JSON.stringify({
+        email: email,
+        fullName: fullName,
+        exp: Date.now() + REQ_TTL_MS,
+      }));
+
+      const urlAccessOnly = webAppUrl + '?action=approve&preset=access_only&req=' + encodeURIComponent(reqToken);
+      const urlFull = webAppUrl + '?action=approve&preset=full&req=' + encodeURIComponent(reqToken);
+      const urlViewOnly = webAppUrl + '?action=approve&preset=view_only&req=' + encodeURIComponent(reqToken);
+      const urlAddOnly = webAppUrl + '?action=approve&preset=add_only&req=' + encodeURIComponent(reqToken);
+      const urlReject = webAppUrl + '?action=reject&req=' + encodeURIComponent(reqToken);
+
+      MailApp.sendEmail({
+        to: ownerEmail,
+        subject: '[Sổ Quỹ] Yêu cầu cấp quyền truy cập từ ' + email,
+        htmlBody: '<div style="font-family:Arial,sans-serif;max-width:540px;padding:22px;border:1px solid #e3ebe6;border-radius:16px;background:#ffffff;">'
+          + '<h2 style="color:#006837;margin-top:0;">Yêu cầu cấp quyền truy cập mới</h2>'
+          + '<p>Có người dùng muốn đăng nhập vào web <strong>Sổ Quỹ</strong>:</p>'
+          + '<div style="background:#f5faf7;border-radius:10px;padding:12px 14px;margin:12px 0;">'
+          + '<div><strong>Gmail:</strong> ' + email + '</div>'
+          + '<div style="margin-top:4px;"><strong>Tên hiển thị:</strong> ' + fullName + '</div>'
+          + '</div>'
+          + '<p>Bấm chọn mức quyền để <strong>duyệt và lưu vào sheet Users</strong> (sau đó có thể chỉnh chi tiết từng màn hình trong Quản lý User):</p>'
+          + '<div style="margin:18px 0;">'
+          + '<a href="' + urlAccessOnly + '" style="display:inline-block;padding:10px 15px;background:#475569;color:#ffffff;text-decoration:none;border-radius:10px;font-weight:700;margin:0 8px 8px 0;">Chỉ vào (Tắt hết quyền)</a>'
+          + '<a href="' + urlFull + '" style="display:inline-block;padding:10px 15px;background:#006837;color:#ffffff;text-decoration:none;border-radius:10px;font-weight:700;margin:0 8px 8px 0;">Toàn quyền</a>'
+          + '<a href="' + urlViewOnly + '" style="display:inline-block;padding:10px 15px;background:#1e6fb8;color:#ffffff;text-decoration:none;border-radius:10px;font-weight:700;margin:0 8px 8px 0;">Chỉ xem</a>'
+          + '<a href="' + urlAddOnly + '" style="display:inline-block;padding:10px 15px;background:#d97706;color:#ffffff;text-decoration:none;border-radius:10px;font-weight:700;margin:0 8px 8px 0;">Chỉ thêm (Ẩn số dư)</a>'
+          + '<a href="' + urlReject + '" style="display:inline-block;padding:10px 15px;background:#fdecec;color:#c62828;text-decoration:none;border-radius:10px;font-weight:700;margin-bottom:8px;">Từ chối</a>'
+          + '</div>'
+          + '<p style="font-size:12px;color:#6c8076;">Liên kết có hiệu lực trong 48 giờ.</p>'
+          + '</div>',
+      });
+
+      return jsonOutput({
+        ok: true,
+        message: 'Đã gửi yêu cầu cấp quyền về Gmail của quản trị viên. Sau khi được duyệt bạn sẽ nhận email thông báo!',
+      });
+    }
+
+    if (action === 'logout') {
+      if (payload.token) {
+        PropertiesService.getScriptProperties().deleteProperty('SESSION_' + String(payload.token).trim());
+      }
+      return jsonOutput({ ok: true });
+    }
+
+    const user = validateSessionToken(payload.token);
+    if (!user) {
+      return jsonOutput({ ok: false, unauthorized: true, error: 'Tài khoản đã bị thu hồi quyền hoặc phiên đăng nhập hết hạn.' });
+    }
+
+    // ==================== ADMIN USER MANAGEMENT ====================
+    if (action === 'list_users') {
+      if (!user.isAdmin) {
+        return jsonOutput({ ok: false, error: 'Chỉ Admin mới có quyền quản lý User.' });
+      }
+      return jsonOutput({
+        ok: true,
+        users: readAllUsers().map(toPublicUser),
+      });
+    }
+
+    if (action === 'update_user') {
+      if (!user.isAdmin) {
+        return jsonOutput({ ok: false, error: 'Chỉ Admin mới có quyền sửa phân quyền User.' });
+      }
+      const targetEmail = String(payload.email || '').trim().toLowerCase();
+      if (!targetEmail) {
+        return jsonOutput({ ok: false, error: 'Thiếu email user cần cập nhật.' });
+      }
+      if (targetEmail === getOwnerEmail()) {
+        return jsonOutput({ ok: false, error: 'Không thể sửa hoặc khóa tài khoản Chủ hệ thống.' });
+      }
+      const targetUser = findUserByEmail(targetEmail);
+      if (!targetUser) {
+        return jsonOutput({ ok: false, error: 'Không tìm thấy user trong hệ thống.' });
+      }
+
+      const nextActive = payload.active === undefined ? targetUser.active : Boolean(payload.active);
+      const userSheet = getOrCreateUserSheet();
+      userSheet.getRange(targetUser.rowIndex, 2, 1, 10).setValues([[
+        String(payload.fullName || targetUser.fullName).trim(),
+        Boolean(payload.viewHome),
+        Boolean(payload.addDeposit),
+        Boolean(payload.addWithdraw),
+        Boolean(payload.viewDepositHistory),
+        Boolean(payload.deleteDeposit),
+        Boolean(payload.viewWithdrawHistory),
+        Boolean(payload.deleteWithdraw),
+        Boolean(payload.isAdmin),
+        nextActive,
+      ]]);
+
+      if (!nextActive) {
+        revokeUserSessions(targetEmail);
+      }
+
+      return jsonOutput({
+        ok: true,
+        users: readAllUsers().map(toPublicUser),
+      });
+    }
+
+    if (action === 'delete_user') {
+      if (!user.isAdmin) {
+        return jsonOutput({ ok: false, error: 'Chỉ Admin mới có quyền xóa User.' });
+      }
+      const targetEmail = String(payload.email || '').trim().toLowerCase();
+      if (!targetEmail) {
+        return jsonOutput({ ok: false, error: 'Thiếu email user cần xóa.' });
+      }
+      if (targetEmail === getOwnerEmail()) {
+        return jsonOutput({ ok: false, error: 'Không thể xóa tài khoản Chủ hệ thống.' });
+      }
+      const targetUser = findUserByEmail(targetEmail);
+      if (!targetUser) {
+        return jsonOutput({ ok: false, error: 'User không tồn tại.' });
+      }
+
+      const userSheet = getOrCreateUserSheet();
+      userSheet.deleteRow(targetUser.rowIndex);
+      revokeUserSessions(targetEmail);
+
+      return jsonOutput({
+        ok: true,
+        users: readAllUsers().map(toPublicUser),
+      });
+    }
+
+    if (action === 'change_owner') {
+      if (!user.isOwner) {
+        return jsonOutput({ ok: false, error: 'Chỉ Chủ hệ thống hiện tại mới được đổi tài khoản chủ.' });
+      }
+      const newOwnerEmail = String(payload.newOwnerEmail || '').trim().toLowerCase();
+      if (!isValidEmail(newOwnerEmail)) {
+        return jsonOutput({ ok: false, error: 'Vui lòng nhập địa chỉ Gmail hợp lệ cho tài khoản chủ mới.' });
+      }
+
+      PropertiesService.getScriptProperties().setProperty('OWNER_EMAIL', newOwnerEmail);
+      upsertApprovedUser(newOwnerEmail, payload.newOwnerName || newOwnerEmail.split('@')[0], {
+        viewHome: true,
+        addDeposit: true,
+        addWithdraw: true,
+        viewDepositHistory: true,
+        deleteDeposit: true,
+        viewWithdrawHistory: true,
+        deleteWithdraw: true,
+        isAdmin: true,
+      });
+
+      const refreshedMe = findUserByEmail(user.email);
+      return jsonOutput({
+        ok: true,
+        ownerEmail: newOwnerEmail,
+        user: refreshedMe ? toPublicUser(refreshedMe) : toPublicUser(user),
+        users: readAllUsers().map(toPublicUser),
+      });
+    }
+
+    // ==================== TRANSACTIONS ====================
+    if (action === 'list') {
+      return jsonOutput({
+        ok: true,
+        user: toPublicUser(user),
+        data: getTransactionsForUser(user),
+      });
+    }
+
+    if (action === 'add' && payload.tx) {
+      const tx = payload.tx;
+      if (tx.type === 'deposit' && !user.addDeposit) {
+        return jsonOutput({ ok: false, error: 'Tài khoản chưa có quyền Thêm ở màn hình Gửi tiền.' });
+      }
+      if (tx.type === 'withdraw' && !user.addWithdraw) {
+        return jsonOutput({ ok: false, error: 'Tài khoản chưa có quyền Thêm ở màn hình Rút tiền.' });
+      }
+      sheet.appendRow([
+        String(tx.id),
+        String(tx.type),
+        "'" + String(tx.date),
+        Number(tx.amount),
+        String(tx.currency || 'VND').toUpperCase(),
+        Number(tx.createdAt) || Date.now(),
+      ]);
+      return jsonOutput({ ok: true, action: 'add', id: tx.id });
+    }
+
+    if (action === 'delete' && payload.id) {
+      const targetId = String(payload.id);
+      const lastRow = sheet.getLastRow();
+      if (lastRow > 1) {
+        const rows = sheet.getRange(2, 1, lastRow - 1, 2).getValues();
+        for (let i = rows.length - 1; i >= 0; i--) {
+          if (String(rows[i][0]).trim() === targetId) {
+            const txType = String(rows[i][1]).trim();
+            if (txType === 'deposit' && !user.deleteDeposit) {
+              return jsonOutput({ ok: false, error: 'Tài khoản chưa có quyền Xóa ở Lịch sử Gửi tiền.' });
+            }
+            if (txType === 'withdraw' && !user.deleteWithdraw) {
+              return jsonOutput({ ok: false, error: 'Tài khoản chưa có quyền Xóa ở Lịch sử Rút tiền.' });
+            }
+            sheet.deleteRow(i + 2);
+            return jsonOutput({ ok: true, action: 'delete', deleted: true });
+          }
+        }
+      }
+      return jsonOutput({ ok: true, action: 'delete', deleted: false });
+    }
+
+    if (action === 'sync_all' && Array.isArray(payload.transactions)) {
+      if (!user.isAdmin) {
+        return jsonOutput({ ok: false, error: 'Chỉ Admin mới được đồng bộ ghi đè toàn bộ.' });
+      }
+      const lastRow = sheet.getLastRow();
+      if (lastRow > 1) {
+        sheet.deleteRows(2, lastRow - 1);
+      }
+      const rows = payload.transactions.map(function (tx) {
+        return [
+          String(tx.id),
+          String(tx.type),
+          "'" + String(tx.date),
+          Number(tx.amount),
+          String(tx.currency || 'VND').toUpperCase(),
+          Number(tx.createdAt) || Date.now(),
+        ];
+      });
+      if (rows.length > 0) {
+        sheet.getRange(2, 1, rows.length, TX_HEADERS.length).setValues(rows);
+      }
+      return jsonOutput({ ok: true, action: 'sync_all', count: rows.length });
+    }
+
+    return jsonOutput({ ok: false, error: 'Unsupported action' });
+  } catch (err) {
+    return jsonOutput({ ok: false, error: String(err) });
+  }
+}

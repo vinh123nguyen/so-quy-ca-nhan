@@ -1,0 +1,720 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Sổ Quỹ - Quản lý Quỹ &amp; Tiết kiệm</title>
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+</head>
+<body>
+  <!-- ==================== LOGIN OVERLAY ==================== -->
+  <div class="login-shell hidden" id="loginShell">
+    <button type="button" class="login-settings-btn" id="btnLoginSettings" title="Cấu hình kết nối" aria-label="Cấu hình kết nối">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="3"/>
+        <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+      </svg>
+    </button>
+    <div class="login-card-wrap">
+      <div class="login-hero">
+        <div class="login-logo" aria-hidden="true">
+          <svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <linearGradient id="loginLogoGrad" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#D9FF9E"/>
+                <stop offset="100%" stop-color="#72BF44"/>
+              </linearGradient>
+            </defs>
+            <rect x="2" y="2" width="60" height="60" rx="18" fill="#FFFFFF" fill-opacity="0.14" stroke="#B7F272" stroke-opacity="0.6" stroke-width="1.6"/>
+            <path d="M32 13C24 20.5 18 28.5 18 36.2C18 44 24.3 50 32 50C39.7 50 46 44 46 36.2C46 28.5 40 20.5 32 13Z" fill="url(#loginLogoGrad)"/>
+            <path d="M32 21C27.2 26.2 24 31.3 24 36.4C24 41 27.6 44.5 32 44.5C36.4 44.5 40 41 40 36.4C40 31.3 36.8 26.2 32 21Z" fill="#FFFFFF"/>
+            <path d="M27.5 34.5L31.2 38.6L37.2 31.5" stroke="#006837" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </div>
+        <h1 class="login-brand">Sổ Quỹ <strong>Cá Nhân</strong></h1>
+        <p class="login-sub">Đăng nhập để quản lý quỹ cá nhân</p>
+      </div>
+
+      <form class="login-form" id="loginForm" novalidate>
+        <!-- Step 1: Sign in with Google OR Enter Gmail -->
+        <div id="loginStepEmail">
+          <div class="google-signin-wrap hidden" id="googleSignInWrap">
+            <div id="googleSignInBtn"></div>
+            <div class="login-divider"><span>hoặc nhập Gmail nhận OTP</span></div>
+          </div>
+
+          <div class="form-group">
+            <label for="loginEmail" class="form-label">Đăng nhập bằng Gmail</label>
+            <input
+              type="email"
+              id="loginEmail"
+              class="form-input"
+              placeholder="vd: tenban@gmail.com"
+              autocomplete="email"
+              required
+            />
+          </div>
+
+          <div class="sheets-config-details hidden" id="loginSheetsDetails">
+            <div class="sheets-config-title">Cấu hình kết nối (Admin)</div>
+            <div class="sheets-config-body">
+              <label class="config-mini-label" for="loginSheetsUrl">Link Google Sheets Web App</label>
+              <input
+                type="url"
+                id="loginSheetsUrl"
+                class="form-input sheets-url-input"
+                placeholder="https://script.google.com/macros/s/.../exec"
+                autocomplete="off"
+              />
+              <label class="config-mini-label" for="loginGoogleClientId">Google OAuth Client ID (để hiện nút Google 1 chạm)</label>
+              <input
+                type="text"
+                id="loginGoogleClientId"
+                class="form-input sheets-url-input"
+                placeholder="xxxxxx.apps.googleusercontent.com"
+                autocomplete="off"
+              />
+              <button type="button" class="btn-save-config" id="btnSaveLoginConfig">Lưu cấu hình</button>
+              <button type="button" class="btn-offline-link" id="btnUseOffline">
+                Dùng thử offline trên máy (chưa kết nối Sheets)
+              </button>
+            </div>
+          </div>
+
+          <button type="submit" class="btn-primary btn-vcb" id="btnSendOtp">
+            <span>Tiếp tục bằng Gmail</span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M5 12h14"/>
+              <path d="m12 5 7 7-7 7"/>
+            </svg>
+          </button>
+        </div>
+
+        <!-- Step 2A: Enter 6-digit OTP -->
+        <div id="loginStepOtp" class="hidden">
+          <div class="otp-banner">
+            <span>Mã OTP 6 số đã được gửi tới</span>
+            <strong id="otpEmailDisplay"></strong>
+          </div>
+          <div class="form-group">
+            <label for="loginOtpInput" class="form-label">Nhập mã xác thực OTP</label>
+            <input
+              type="text"
+              inputmode="numeric"
+              maxlength="6"
+              id="loginOtpInput"
+              class="form-input otp-input"
+              placeholder="••••••"
+              autocomplete="one-time-code"
+            />
+          </div>
+          <button type="button" class="btn-primary btn-vcb" id="btnVerifyOtp">
+            <span>Xác nhận đăng nhập</span>
+          </button>
+          <div class="login-sub-actions">
+            <button type="button" class="btn-text-link" id="btnResendOtp">Gửi lại mã OTP</button>
+            <button type="button" class="btn-text-link" id="btnBackToEmail">Đổi Gmail khác</button>
+          </div>
+        </div>
+
+        <!-- Step 2B: Not Approved -> Request Access -->
+        <div id="loginStepRequest" class="hidden">
+          <div class="request-access-box">
+            <div class="req-title">Gmail chưa có quyền truy cập</div>
+            <p class="req-desc">
+              Tài khoản <strong id="reqEmailDisplay"></strong> chưa nằm trong danh sách được phép truy cập.
+              Bấm nút bên dưới để gửi yêu cầu duyệt về Gmail quản trị viên.
+            </p>
+            <button type="button" class="btn-primary btn-vcb" id="btnRequestAccess">
+              <span>Cấp quyền truy cập</span>
+            </button>
+          </div>
+          <div class="login-sub-actions" style="justify-content:center;">
+            <button type="button" class="btn-text-link" id="btnReqBackToEmail">Quay lại nhập Gmail khác</button>
+          </div>
+        </div>
+
+        <div class="form-error hidden" id="loginError"></div>
+        <div class="form-success hidden" id="loginSuccess"></div>
+      </form>
+    </div>
+  </div>
+
+  <div class="app-shell" id="appShell">
+    <!-- Top Header (VCB Digibank Green) -->
+    <header class="vcb-header">
+      <div class="header-bg-pattern" aria-hidden="true"></div>
+      <div class="header-top">
+        <div class="brand">
+          <div class="brand-logo" aria-hidden="true">
+            <svg viewBox="0 0 44 44" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <defs>
+                <linearGradient id="logoGrad" x1="0" y1="0" x2="44" y2="44" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stop-color="#D9FF9E"/>
+                  <stop offset="100%" stop-color="#72BF44"/>
+                </linearGradient>
+              </defs>
+              <rect x="1" y="1" width="42" height="42" rx="13" fill="#FFFFFF" fill-opacity="0.14" stroke="#B7F272" stroke-opacity="0.6" stroke-width="1.4"/>
+              <path d="M22 8.5C16.2 13.9 12 19.6 12 25.2C12 30.8 16.5 35 22 35C27.5 35 32 30.8 32 25.2C32 19.6 27.8 13.9 22 8.5Z" fill="url(#logoGrad)"/>
+              <path d="M22 14.2C18.5 18 16.2 21.7 16.2 25.3C16.2 28.6 18.8 31.2 22 31.2C25.2 31.2 27.8 28.6 27.8 25.3C27.8 21.7 25.5 18 22 14.2Z" fill="#FFFFFF"/>
+              <path d="M18.8 24.4L21.3 27.1L25.6 22.1" stroke="#006837" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </div>
+          <div class="brand-text">
+            <span class="brand-name">Sổ Quỹ <strong>Cá Nhân</strong></span>
+            <span class="brand-sub" id="headerDate">Hôm nay</span>
+          </div>
+        </div>
+        <div class="header-actions">
+          <button type="button" class="icon-btn hidden" id="btnOpenUsers" data-nav="users" title="Quản lý User &amp; Phân quyền" aria-label="Quản lý User và Phân quyền">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/>
+              <circle cx="9" cy="7" r="4"/>
+              <path d="M23 21v-2a4 4 0 0 0-3-3.87"/>
+              <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+            </svg>
+          </button>
+          <button type="button" class="icon-btn" id="btnOpenDataModal" title="Đồng bộ Google Sheets &amp; File" aria-label="Đồng bộ Google Sheets và File">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+              <polyline points="14 2 14 8 20 8"/>
+              <path d="M12 18v-6"/>
+              <path d="m9 15 3 3 3-3"/>
+            </svg>
+          </button>
+          <button type="button" class="icon-btn" id="btnSeedDemo" title="Tạo dữ liệu mẫu" aria-label="Tạo dữ liệu mẫu">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 3v3m0 12v3M3 12h3m12 0h3M5.6 5.6l2.1 2.1m8.6 8.6 2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/>
+            </svg>
+          </button>
+          <button type="button" class="icon-btn" id="btnLogout" title="Đăng xuất" aria-label="Đăng xuất">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
+              <polyline points="16 17 21 12 16 7"/>
+              <line x1="21" y1="12" x2="9" y2="12"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Scrollable Viewport -->
+    <main class="app-main">
+      <!-- ==================== SCREEN 1: HOME ==================== -->
+      <section class="screen active" id="screen-home" data-screen="home">
+        <!-- Balance Card -->
+        <div class="balance-card">
+          <div class="card-account-bar">
+            <span class="account-chip">
+              <span class="account-dot"></span>
+              <span id="accountUserLabel">Tài khoản Quỹ cá nhân</span>
+              <span class="role-badge hidden" id="accountRoleBadge">Admin</span>
+            </span>
+            <span class="storage-pill" id="btnOpenDataInline" role="button" tabindex="0">Google Sheets / Excel</span>
+          </div>
+          <div class="balance-card-top">
+            <div class="balance-label-group">
+              <span class="balance-label">Tổng tiền hiện còn</span>
+              <span class="balance-formula">Tổng gửi − Tổng rút</span>
+            </div>
+            <div class="balance-controls">
+              <select id="homeCurrencySelect" class="currency-pill-select" aria-label="Chọn loại tiền hiển thị">
+                <option value="VND">VND</option>
+              </select>
+              <button type="button" class="eye-btn" id="btnToggleBalance" aria-label="Ẩn hoặc hiện số dư" title="Ẩn/hiện số dư">
+                <svg id="iconEyeOpen" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/>
+                  <circle cx="12" cy="12" r="3"/>
+                </svg>
+                <svg id="iconEyeClosed" class="hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/>
+                  <path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c6.5 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/>
+                  <path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3.5 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/>
+                  <line x1="2" y1="2" x2="22" y2="22"/>
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          <div class="balance-amount-row">
+            <div class="balance-amount" id="homeMainBalance">0</div>
+            <span class="balance-currency-tag" id="homeMainCurrency">VND</span>
+          </div>
+
+          <!-- Other currencies summary pills (shown if user has >1 currency) -->
+          <div class="other-currencies hidden" id="otherCurrenciesBar"></div>
+
+          <div class="balance-divider"></div>
+
+          <div class="balance-metrics">
+            <div class="metric-box metric-deposit" data-nav="deposit-history">
+              <div class="metric-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 19V5"/>
+                  <path d="m5 12 7-7 7 7"/>
+                </svg>
+              </div>
+              <div class="metric-info">
+                <span class="metric-title">Tổng tiền gửi</span>
+                <span class="metric-value" id="homeTotalDeposit">0 VND</span>
+              </div>
+            </div>
+            <div class="metric-box metric-withdraw" data-nav="withdraw-history">
+              <div class="metric-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 5v14"/>
+                  <path d="m19 12-7 7-7-7"/>
+                </svg>
+              </div>
+              <div class="metric-info">
+                <span class="metric-title">Tổng tiền rút</span>
+                <span class="metric-value" id="homeTotalWithdraw">0 VND</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Quick Actions (VCB Style Grid) -->
+        <div class="section-card">
+          <div class="section-header">
+            <h2 class="section-title">Tiện ích nhanh</h2>
+          </div>
+          <div class="quick-actions-grid">
+            <button type="button" class="quick-action-btn" data-nav="deposit">
+              <span class="qa-icon qa-green">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>
+                </svg>
+              </span>
+              <span class="qa-label">Gửi tiền</span>
+            </button>
+            <button type="button" class="quick-action-btn" data-nav="withdraw">
+              <span class="qa-icon qa-orange">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="2" y="6" width="20" height="12" rx="2"/>
+                  <circle cx="12" cy="12" r="2"/>
+                  <path d="M6 12h.01M18 12h.01"/>
+                </svg>
+              </span>
+              <span class="qa-label">Rút tiền</span>
+            </button>
+            <button type="button" class="quick-action-btn" data-nav="deposit-history">
+              <span class="qa-icon qa-teal">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M3 3v5h5"/>
+                  <path d="M3.05 13A9 9 0 1 0 6 5.3L3 8"/>
+                  <path d="M12 7v5l4 2"/>
+                </svg>
+              </span>
+              <span class="qa-label">LS Gửi tiền</span>
+            </button>
+            <button type="button" class="quick-action-btn" data-nav="withdraw-history">
+              <span class="qa-icon qa-red">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+                  <polyline points="14 2 14 8 20 8"/>
+                  <line x1="8" y1="13" x2="16" y2="13"/>
+                  <line x1="8" y1="17" x2="13" y2="17"/>
+                </svg>
+              </span>
+              <span class="qa-label">LS Rút tiền</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Recent Transactions -->
+        <div class="section-card">
+          <div class="section-header">
+            <h2 class="section-title">Giao dịch gần đây</h2>
+            <span class="section-count" id="recentCount">0 giao dịch</span>
+          </div>
+          <div id="recentTransactionsList" class="tx-list"></div>
+        </div>
+      </section>
+
+      <!-- ==================== SCREEN 2: DEPOSIT ==================== -->
+      <section class="screen" id="screen-deposit" data-screen="deposit">
+        <div class="page-banner banner-deposit">
+          <div class="banner-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 19V5"/>
+              <path d="m5 12 7-7 7 7"/>
+            </svg>
+          </div>
+          <div>
+            <h1 class="banner-title">Gửi tiền vào</h1>
+            <p class="banner-sub">Số dư màn hình chính sẽ tự động cập nhật ngay sau khi gửi</p>
+          </div>
+        </div>
+
+        <div class="perm-lock-banner hidden" id="depositLockBanner">
+          Tài khoản của bạn chưa có <strong>quyền Thêm</strong> — không thể thao tác gửi tiền.
+        </div>
+
+        <form class="vcb-form card-form" id="depositForm" novalidate>
+          <div class="form-group">
+            <label for="depositDate" class="form-label">Ngày gửi</label>
+            <input type="date" id="depositDate" class="form-input" required />
+            <span class="form-hint">Mặc định hôm nay, có thể thay đổi</span>
+          </div>
+
+          <div class="form-group">
+            <label for="depositCurrency" class="form-label">Loại tiền</label>
+            <div class="currency-chips" id="depositCurrencyChips">
+              <button type="button" class="chip active" data-currency="VND">VND</button>
+              <button type="button" class="chip" data-currency="USD">USD</button>
+              <button type="button" class="chip" data-currency="EUR">EUR</button>
+              <button type="button" class="chip" data-currency="JPY">JPY</button>
+              <button type="button" class="chip" data-currency="GBP">GBP</button>
+            </div>
+            <input type="hidden" id="depositCurrency" value="VND" />
+          </div>
+
+          <div class="form-group">
+            <label for="depositAmount" class="form-label">Số tiền gửi</label>
+            <div class="amount-input-wrap">
+              <input
+                type="text"
+                inputmode="decimal"
+                id="depositAmount"
+                class="form-input amount-input"
+                placeholder="0"
+                autocomplete="off"
+                required
+              />
+              <span class="amount-suffix" id="depositAmountSuffix">VND</span>
+            </div>
+            <div class="quick-amounts" id="depositQuickAmounts"></div>
+          </div>
+
+          <div class="form-error hidden" id="depositError"></div>
+
+          <button type="submit" class="btn-primary btn-vcb">
+            <span>Gửi vào</span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M5 12h14"/>
+              <path d="m12 5 7 7-7 7"/>
+            </svg>
+          </button>
+        </form>
+      </section>
+
+      <!-- ==================== SCREEN 3: WITHDRAW ==================== -->
+      <section class="screen" id="screen-withdraw" data-screen="withdraw">
+        <div class="page-banner banner-withdraw">
+          <div class="banner-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 5v14"/>
+              <path d="m19 12-7 7-7-7"/>
+            </svg>
+          </div>
+          <div>
+            <h1 class="banner-title">Rút tiền ra</h1>
+            <p class="banner-sub">Số dư màn hình chính sẽ tự động trừ sau khi rút</p>
+          </div>
+        </div>
+
+        <div class="perm-lock-banner hidden" id="withdrawLockBanner">
+          Tài khoản của bạn chưa có <strong>quyền Thêm</strong> — không thể thao tác rút tiền.
+        </div>
+
+        <form class="vcb-form card-form" id="withdrawForm" novalidate>
+          <div class="form-group">
+            <label for="withdrawDate" class="form-label">Ngày rút</label>
+            <input type="date" id="withdrawDate" class="form-input" required />
+            <span class="form-hint">Mặc định hôm nay, có thể thay đổi</span>
+          </div>
+
+          <div class="form-group">
+            <label for="withdrawCurrency" class="form-label">Loại tiền</label>
+            <div class="currency-chips" id="withdrawCurrencyChips">
+              <button type="button" class="chip active" data-currency="VND">VND</button>
+              <button type="button" class="chip" data-currency="USD">USD</button>
+              <button type="button" class="chip" data-currency="EUR">EUR</button>
+              <button type="button" class="chip" data-currency="JPY">JPY</button>
+              <button type="button" class="chip" data-currency="GBP">GBP</button>
+            </div>
+            <input type="hidden" id="withdrawCurrency" value="VND" />
+          </div>
+
+          <div class="form-group">
+            <label for="withdrawAmount" class="form-label">Số tiền rút</label>
+            <div class="amount-input-wrap">
+              <input
+                type="text"
+                inputmode="decimal"
+                id="withdrawAmount"
+                class="form-input amount-input"
+                placeholder="0"
+                autocomplete="off"
+                required
+              />
+              <span class="amount-suffix" id="withdrawAmountSuffix">VND</span>
+            </div>
+            <div class="quick-amounts" id="withdrawQuickAmounts"></div>
+          </div>
+
+          <div class="form-error hidden" id="withdrawError"></div>
+
+          <button type="submit" class="btn-primary btn-withdraw">
+            <span>Rút ra</span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M5 12h14"/>
+              <path d="m12 5 7 7-7 7"/>
+            </svg>
+          </button>
+        </form>
+      </section>
+
+      <!-- ==================== SCREEN 4: DEPOSIT HISTORY ==================== -->
+      <section class="screen" id="screen-deposit-history" data-screen="deposit-history">
+        <div class="summary-strip summary-deposit">
+          <div class="summary-top">
+            <span class="summary-label">Tổng tiền đã gửi vào</span>
+            <span class="summary-badge" id="depositHistoryCount">0 giao dịch</span>
+          </div>
+          <div class="summary-totals" id="depositHistoryGrandTotal">0 VND</div>
+        </div>
+
+        <div class="filter-bar">
+          <select id="depositFilterMonth" class="filter-select" aria-label="Lọc theo tháng">
+            <option value="ALL">Tất cả các tháng</option>
+          </select>
+          <select id="depositFilterCurrency" class="filter-select" aria-label="Lọc theo loại tiền">
+            <option value="ALL">Tất cả loại tiền</option>
+          </select>
+        </div>
+
+        <div id="depositHistoryContainer" class="monthly-timeline"></div>
+      </section>
+
+      <!-- ==================== SCREEN 5: WITHDRAW HISTORY ==================== -->
+      <section class="screen" id="screen-withdraw-history" data-screen="withdraw-history">
+        <div class="summary-strip summary-withdraw">
+          <div class="summary-top">
+            <span class="summary-label">Tổng tiền đã rút ra</span>
+            <span class="summary-badge" id="withdrawHistoryCount">0 giao dịch</span>
+          </div>
+          <div class="summary-totals" id="withdrawHistoryGrandTotal">0 VND</div>
+        </div>
+
+        <div class="filter-bar">
+          <select id="withdrawFilterMonth" class="filter-select" aria-label="Lọc theo tháng">
+            <option value="ALL">Tất cả các tháng</option>
+          </select>
+          <select id="withdrawFilterCurrency" class="filter-select" aria-label="Lọc theo loại tiền">
+            <option value="ALL">Tất cả loại tiền</option>
+          </select>
+        </div>
+
+        <div id="withdrawHistoryContainer" class="monthly-timeline"></div>
+      </section>
+      <!-- ==================== SCREEN 6: ADMIN USER MANAGEMENT ==================== -->
+      <section class="screen" id="screen-users" data-screen="users">
+        <div class="page-banner banner-users">
+          <div class="banner-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/>
+              <circle cx="9" cy="7" r="4"/>
+              <path d="M23 21v-2a4 4 0 0 0-3-3.87"/>
+              <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+            </svg>
+          </div>
+          <div style="flex:1;min-width:0;">
+            <h1 class="banner-title">Quản lý User &amp; Quyền</h1>
+            <p class="banner-sub">Chỉ Admin mới thấy màn hình này. Xóa user sẽ đá khỏi hệ thống ngay.</p>
+          </div>
+          <button type="button" class="btn-refresh-users" id="btnRefreshUsers" title="Tải lại danh sách">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="23 4 23 10 17 10"/>
+              <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>
+            </svg>
+          </button>
+        </div>
+
+        <div class="owner-settings-card hidden" id="ownerSettingsCard">
+          <div class="owner-settings-head">
+            <span class="owner-settings-title">Cài đặt Tài khoản Chủ hệ thống</span>
+            <span class="owner-current-email" id="currentOwnerEmailLabel"></span>
+          </div>
+          <p class="owner-settings-desc">
+            Mail chủ sẽ nhận mọi email duyệt cấp quyền và luôn có toàn quyền cao nhất.
+          </p>
+          <div class="owner-settings-row">
+            <input
+              type="email"
+              id="newOwnerEmailInput"
+              class="form-input owner-email-input"
+              placeholder="Nhập Gmail chủ mới..."
+              autocomplete="off"
+            />
+            <button type="button" class="btn-change-owner" id="btnChangeOwner">Đổi chủ</button>
+          </div>
+        </div>
+
+        <div id="usersListContainer" class="users-list"></div>
+      </section>
+    </main>
+
+    <!-- Bottom Navigation Bar (VCB Digibank Style) -->
+    <nav class="bottom-nav" aria-label="Điều hướng chính">
+      <button type="button" class="nav-item active" data-nav="home">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>
+          <polyline points="9 22 9 12 15 12 15 22"/>
+        </svg>
+        <span>Trang chủ</span>
+      </button>
+      <button type="button" class="nav-item" data-nav="deposit">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="10"/>
+          <path d="M12 8v8M8 12h8"/>
+        </svg>
+        <span>Gửi tiền</span>
+      </button>
+      <button type="button" class="nav-item" data-nav="withdraw">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="10"/>
+          <path d="M8 12h8"/>
+        </svg>
+        <span>Rút tiền</span>
+      </button>
+      <button type="button" class="nav-item" data-nav="deposit-history">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 19V5"/>
+          <path d="m5 12 7-7 7 7"/>
+        </svg>
+        <span>LS Gửi</span>
+      </button>
+      <button type="button" class="nav-item" data-nav="withdraw-history">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 5v14"/>
+          <path d="m19 12-7 7-7-7"/>
+        </svg>
+        <span>LS Rút</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- Delete Confirmation Modal -->
+  <div class="modal-backdrop hidden" id="deleteModal" role="dialog" aria-modal="true" aria-labelledby="deleteModalTitle">
+    <div class="modal-card">
+      <div class="modal-icon-danger">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <polyline points="3 6 5 6 21 6"/>
+          <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
+          <line x1="10" y1="11" x2="10" y2="17"/>
+          <line x1="14" y1="11" x2="14" y2="17"/>
+        </svg>
+      </div>
+      <h3 class="modal-title" id="deleteModalTitle">Xác nhận xóa giao dịch</h3>
+      <p class="modal-desc" id="deleteModalDesc"></p>
+      <p class="modal-note">Sau khi xóa, tổng tiền ở màn hình chính và tổng theo tháng sẽ được tính lại tự động.</p>
+      <div class="modal-actions">
+        <button type="button" class="btn-secondary" id="btnCancelDelete">Hủy</button>
+        <button type="button" class="btn-danger" id="btnConfirmDelete">Xóa giao dịch</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Data Export/Import Modal (TXT / Excel CSV) -->
+  <div class="modal-backdrop hidden" id="dataModal" role="dialog" aria-modal="true" aria-labelledby="dataModalTitle">
+    <div class="modal-card modal-data">
+      <div class="modal-data-header">
+        <div>
+          <h3 class="modal-title" id="dataModalTitle">Đồng bộ Google Sheets &amp; File</h3>
+          <p class="modal-note-left">Lưu online trên Google Sheets hoặc xuất/nhập file Excel &amp; TXT.</p>
+        </div>
+        <button type="button" class="modal-close-btn" id="btnCloseDataModal" aria-label="Đóng">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="6" x2="6" y2="18"/>
+            <line x1="6" y1="6" x2="18" y2="18"/>
+          </svg>
+        </button>
+      </div>
+
+      <div class="data-actions-group sheets-box">
+        <div class="sheets-box-head">
+          <span class="data-group-label" style="margin-bottom:0;">Google Sheets Online</span>
+          <span class="sheets-status-badge" id="sheetsStatusBadge">Chưa kết nối</span>
+        </div>
+        <input
+          type="url"
+          id="sheetsUrlInput"
+          class="form-input sheets-url-input"
+          placeholder="Dán link Web App (https://script.google.com/macros/s/.../exec)"
+          autocomplete="off"
+        />
+        <div class="sheets-btn-row">
+          <button type="button" class="btn-sheets-primary" id="btnSaveAndPullSheets">Lưu &amp; Tải từ Sheets</button>
+          <button type="button" class="btn-sheets-secondary" id="btnPushSheets">Đẩy lên Sheets</button>
+        </div>
+      </div>
+
+      <div class="data-actions-group">
+        <span class="data-group-label">Xuất dữ liệu ra file</span>
+        <div class="data-btn-grid">
+          <button type="button" class="data-action-btn data-excel" id="btnExportExcel">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+              <polyline points="14 2 14 8 20 8"/>
+              <path d="M8 13h2l2 4 2-4h2"/>
+            </svg>
+            <span>Xuất Excel (.csv)</span>
+          </button>
+          <button type="button" class="data-action-btn data-txt" id="btnExportTxt">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+              <polyline points="14 2 14 8 20 8"/>
+              <line x1="8" y1="13" x2="16" y2="13"/>
+              <line x1="8" y1="17" x2="13" y2="17"/>
+            </svg>
+            <span>Xuất file TXT (.txt)</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="data-actions-group">
+        <span class="data-group-label">Nhập dữ liệu từ file (.csv / .txt)</span>
+        <label class="import-dropzone" for="importFileInput">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+            <polyline points="17 8 12 3 7 8"/>
+            <line x1="12" y1="3" x2="12" y2="15"/>
+          </svg>
+          <span>Chọn file <strong>.csv</strong> (Excel) hoặc <strong>.txt</strong> để nhập</span>
+          <input type="file" id="importFileInput" accept=".csv,.txt" class="hidden" />
+        </label>
+        <div class="import-mode-row">
+          <label class="radio-pill">
+            <input type="radio" name="importMode" value="merge" checked />
+            <span>Gộp thêm vào dữ liệu hiện có</span>
+          </label>
+          <label class="radio-pill">
+            <input type="radio" name="importMode" value="replace" />
+            <span>Thay thế toàn bộ</span>
+          </label>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Global Loading Overlay -->
+  <div class="loading-overlay hidden" id="loadingOverlay" role="status" aria-live="polite">
+    <div class="loading-box">
+      <div class="loading-spinner" aria-hidden="true"></div>
+      <span class="loading-text" id="loadingText">Đang xử lý...</span>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>

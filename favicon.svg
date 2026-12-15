@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="vcbBg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#00502B"/>
+      <stop offset="55%" stop-color="#007A3D"/>
+      <stop offset="100%" stop-color="#72BF44"/>
+    </linearGradient>
+    <linearGradient id="vcbLeaf" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#D9FF9E"/>
+      <stop offset="100%" stop-color="#72BF44"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="16" fill="url(#vcbBg)"/>
+  <path d="M32 13C24 20.5 18 28.5 18 36.2C18 44 24.3 50 32 50C39.7 50 46 44 46 36.2C46 28.5 40 20.5 32 13Z" fill="url(#vcbLeaf)" opacity="0.95"/>
+  <path d="M32 21C27.2 26.2 24 31.3 24 36.4C24 41 27.6 44.5 32 44.5C36.4 44.5 40 41 40 36.4C40 31.3 36.8 26.2 32 21Z" fill="#FFFFFF"/>
+  <path d="M27.5 34.5L31.2 38.6L37.2 31.5" fill="none" stroke="#006837" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
