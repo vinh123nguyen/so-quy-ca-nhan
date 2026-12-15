@@ -1947,6 +1947,36 @@ body {
   word-break: break-all;
 }
 
+.btn-open-gmail {
+  margin-top: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 9px 14px;
+  border-radius: 10px;
+  background: #ffffff;
+  border: 1px solid rgba(0, 104, 55, 0.25);
+  color: var(--vcb-primary);
+  font-size: 12.5px;
+  font-weight: 700;
+  text-decoration: none;
+  transition: background 0.15s ease, transform 0.12s ease;
+}
+
+.btn-open-gmail:hover {
+  background: var(--vcb-lime-soft);
+}
+
+.btn-open-gmail:active {
+  transform: scale(0.97);
+}
+
+.btn-open-gmail svg {
+  width: 16px;
+  height: 16px;
+}
+
 .otp-input {
   text-align: center;
   font-size: 24px;
