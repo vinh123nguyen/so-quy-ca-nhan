@@ -5,8 +5,8 @@
   const SHEETS_URL_KEY = 'vcb_digibank_sheets_url_v1';
   const GOOGLE_CLIENT_ID_KEY = 'vcb_digibank_google_client_id_v1';
   const SESSION_KEY = 'vcb_digibank_session_v1';
-  const DEFAULT_SHEETS_URL = ''; // Dán link Web App Google Sheets vào đây khi deploy Vercel
-  const DEFAULT_GOOGLE_CLIENT_ID = ''; // Dán Google OAuth Client ID vào đây để bật nút Đăng nhập bằng Google 1 chạm
+  const DEFAULT_SHEETS_URL = 'https://script.google.com/macros/s/AKfycbxgyrrIY1afz3zBgbK1Ue7rc4hIB6IVo-DQTm6aDy9nAwYFt0BD7RBCJLGz3QWHM7nGjA/exec';
+  const DEFAULT_GOOGLE_CLIENT_ID = '1085692691129-g9o80h2162es5f955pjbht2mkldrl01l.apps.googleusercontent.com';
   const SUPPORTED_CURRENCIES = ['VND', 'USD', 'EUR', 'JPY', 'GBP'];
   const ZERO_DECIMAL_CURRENCIES = new Set(['VND', 'JPY']);
 
