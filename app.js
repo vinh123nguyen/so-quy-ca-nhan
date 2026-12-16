@@ -32,6 +32,11 @@
   let currentScreen = 'home';
   let hideBalance = false;
   let selectedHomeCurrency = 'VND';
+  const _initNow = new Date();
+  let selectedReport12mYear = _initNow.getFullYear();
+  let selectedReportRatioMonth = _initNow.getMonth() + 1;
+  let selectedReportRatioYear = _initNow.getFullYear();
+  let selectedReportTotalYear = 'ALL';
   let pendingDeleteId = null;
   let toastTimer = null;
 
@@ -105,7 +110,10 @@
     recentCount: document.getElementById('recentCount'),
     recentTransactionsList: document.getElementById('recentTransactionsList'),
     report6mCurrency: document.getElementById('report6mCurrency'),
-    reportMonthLabel: document.getElementById('reportMonthLabel'),
+    report12mYearSelect: document.getElementById('report12mYearSelect'),
+    reportRatioMonthSelect: document.getElementById('reportRatioMonthSelect'),
+    reportRatioYearSelect: document.getElementById('reportRatioYearSelect'),
+    reportTotalYearSelect: document.getElementById('reportTotalYearSelect'),
     reportChart6Months: document.getElementById('reportChart6Months'),
     reportChartMonthRatio: document.getElementById('reportChartMonthRatio'),
     reportChartTotalRatio: document.getElementById('reportChartTotalRatio'),
@@ -1405,26 +1413,63 @@
     `;
   }
 
+  function getAvailableReportYears() {
+    const curYear = new Date().getFullYear();
+    const years = new Set([curYear, curYear - 1, curYear - 2]);
+    for (const tx of transactions) {
+      if (tx.date && /^\d{4}/.test(tx.date)) {
+        years.add(Number(tx.date.slice(0, 4)));
+      }
+    }
+    return [...years].sort((a, b) => b - a);
+  }
+
+  function syncReportFilterControls(perms) {
+    const years = getAvailableReportYears();
+
+    if (!years.includes(selectedReport12mYear)) selectedReport12mYear = years[0];
+    if (!years.includes(selectedReportRatioYear)) selectedReportRatioYear = years[0];
+    if (selectedReportTotalYear !== 'ALL' && !years.includes(Number(selectedReportTotalYear))) {
+      selectedReportTotalYear = 'ALL';
+    }
+
+    el.report12mYearSelect.innerHTML = years
+      .map((y) => `<option value="${y}" ${y === selectedReport12mYear ? 'selected' : ''}>Năm ${y}</option>`)
+      .join('');
+    el.report12mYearSelect.disabled = !perms.viewReport6Months;
+
+    el.reportRatioMonthSelect.innerHTML = Array.from({ length: 12 }, (_, idx) => {
+      const m = idx + 1;
+      return `<option value="${m}" ${m === selectedReportRatioMonth ? 'selected' : ''}>Tháng ${m}</option>`;
+    }).join('');
+    el.reportRatioMonthSelect.disabled = !perms.viewReportMonthRatio;
+
+    el.reportRatioYearSelect.innerHTML = years
+      .map((y) => `<option value="${y}" ${y === selectedReportRatioYear ? 'selected' : ''}>${y}</option>`)
+      .join('');
+    el.reportRatioYearSelect.disabled = !perms.viewReportMonthRatio;
+
+    el.reportTotalYearSelect.innerHTML = `<option value="ALL" ${selectedReportTotalYear === 'ALL' ? 'selected' : ''}>Tất cả năm</option>`
+      + years.map((y) => `<option value="${y}" ${String(y) === String(selectedReportTotalYear) ? 'selected' : ''}>Năm ${y}</option>`).join('');
+    el.reportTotalYearSelect.disabled = !perms.viewReportTotalRatio;
+  }
+
   function renderHomeReports(perms, currency) {
-    const now = new Date();
-    const curYear = now.getFullYear();
-    const curMonth = now.getMonth() + 1;
-    const curYM = `${curYear}-${String(curMonth).padStart(2, '0')}`;
+    syncReportFilterControls(perms);
 
     el.report6mCurrency.textContent = perms.viewReport6Months ? currency : '***';
-    el.reportMonthLabel.textContent = perms.viewReportMonthRatio ? `T${curMonth}/${curYear}` : 'T**/****';
 
     const txCur = transactions.filter((t) => (t.currency || 'VND') === currency);
 
-    // 1. Chart 1: 6-Month Deposit Column Chart
+    // 1. Chart 1: 12-Month Deposit Column Chart (T1..T12 of selectedReport12mYear)
     if (!perms.viewReport6Months) {
-      el.reportChart6Months.innerHTML = renderLockedReport('Bạn chưa có quyền xem báo cáo tiền gửi 6 tháng.');
+      el.reportChart6Months.innerHTML = renderLockedReport('Bạn chưa có quyền xem báo cáo tiền gửi 12 tháng.');
     } else {
+      const yr = Number(selectedReport12mYear);
       const months = [];
-      for (let offset = 5; offset >= 0; offset--) {
-        const d = new Date(curYear, now.getMonth() - offset, 1);
-        const ym = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-        months.push({ ym, label: `T${d.getMonth() + 1}`, total: 0 });
+      for (let m = 1; m <= 12; m++) {
+        const ym = `${yr}-${String(m).padStart(2, '0')}`;
+        months.push({ ym, label: `T${m}`, total: 0 });
       }
       const monthMap = new Map(months.map((m) => [m.ym, m]));
       for (const tx of txCur) {
@@ -1435,44 +1480,50 @@
       const maxVal = Math.max(...months.map((m) => m.total), 1);
 
       el.reportChart6Months.innerHTML = `
-        <div class="bar-chart-6m">
-          ${months.map((m) => {
-            const pct = m.total > 0 ? Math.max(8, Math.round((m.total / maxVal) * 100)) : 4;
-            return `
-              <div class="bar-col" title="${formatMonthLabel(m.ym)}: ${formatMoney(m.total, currency)}">
-                <span class="bar-val">${formatCompactMoney(m.total, currency)}</span>
-                <div class="bar-track">
-                  <div class="bar-fill ${m.total === 0 ? 'zero' : ''}" style="height:${pct}%"></div>
+        <div class="bar-chart-scroll">
+          <div class="bar-chart-12m">
+            ${months.map((m) => {
+              const pct = m.total > 0 ? Math.max(8, Math.round((m.total / maxVal) * 100)) : 4;
+              return `
+                <div class="bar-col" title="${formatMonthLabel(m.ym)}: ${formatMoney(m.total, currency)}">
+                  <span class="bar-val">${formatCompactMoney(m.total, currency)}</span>
+                  <div class="bar-track">
+                    <div class="bar-fill ${m.total === 0 ? 'zero' : ''}" style="height:${pct}%"></div>
+                  </div>
+                  <span class="bar-label">${m.label}</span>
                 </div>
-                <span class="bar-label">${m.label}</span>
-              </div>
-            `;
-          }).join('')}
+              `;
+            }).join('')}
+          </div>
         </div>
       `;
     }
 
-    // 2. Chart 2: Current Month Withdraw vs Deposit
+    // 2. Chart 2: Withdraw vs Deposit for selected Month + Year
     if (!perms.viewReportMonthRatio) {
-      el.reportChartMonthRatio.innerHTML = renderLockedReport('Bạn chưa có quyền xem báo cáo Rút/Gửi tháng này.');
+      el.reportChartMonthRatio.innerHTML = renderLockedReport('Bạn chưa có quyền xem báo cáo Rút/Gửi theo tháng.');
     } else {
+      const targetYM = `${selectedReportRatioYear}-${String(selectedReportRatioMonth).padStart(2, '0')}`;
       let monthDep = 0;
       let monthWdr = 0;
       for (const tx of txCur) {
-        if (!tx.date || tx.date.slice(0, 7) !== curYM) continue;
+        if (!tx.date || tx.date.slice(0, 7) !== targetYM) continue;
         if (tx.type === 'deposit') monthDep += tx.amount;
         else if (tx.type === 'withdraw') monthWdr += tx.amount;
       }
       el.reportChartMonthRatio.innerHTML = renderDonutReport(monthDep, monthWdr, currency);
     }
 
-    // 3. Chart 3: Total Withdraw vs Total Deposit
+    // 3. Chart 3: Total Withdraw vs Total Deposit (ALL years or selected Year)
     if (!perms.viewReportTotalRatio) {
       el.reportChartTotalRatio.innerHTML = renderLockedReport('Bạn chưa có quyền xem báo cáo Tổng Rút/Tổng Gửi.');
     } else {
       let totalDep = 0;
       let totalWdr = 0;
       for (const tx of txCur) {
+        if (selectedReportTotalYear !== 'ALL' && (!tx.date || tx.date.slice(0, 4) !== String(selectedReportTotalYear))) {
+          continue;
+        }
         if (tx.type === 'deposit') totalDep += tx.amount;
         else if (tx.type === 'withdraw') totalWdr += tx.amount;
       }
@@ -2000,7 +2051,7 @@
               </div>
             </div>
             <div class="perm-screen-row">
-              <span class="perm-screen-name">BC Gửi 6 tháng</span>
+              <span class="perm-screen-name">BC Gửi 12 tháng</span>
               <div class="perm-screen-checks">
                 <label class="perm-inline-check ${disCls}">
                   <input type="checkbox" data-perm="viewReport6Months" ${u.viewReport6Months ? 'checked' : ''} ${dis} />
@@ -2394,6 +2445,23 @@
     // Home controls
     el.homeCurrencySelect.addEventListener('change', () => {
       selectedHomeCurrency = el.homeCurrencySelect.value;
+      renderHome();
+    });
+
+    el.report12mYearSelect.addEventListener('change', () => {
+      selectedReport12mYear = Number(el.report12mYearSelect.value);
+      renderHome();
+    });
+    el.reportRatioMonthSelect.addEventListener('change', () => {
+      selectedReportRatioMonth = Number(el.reportRatioMonthSelect.value);
+      renderHome();
+    });
+    el.reportRatioYearSelect.addEventListener('change', () => {
+      selectedReportRatioYear = Number(el.reportRatioYearSelect.value);
+      renderHome();
+    });
+    el.reportTotalYearSelect.addEventListener('change', () => {
+      selectedReportTotalYear = el.reportTotalYearSelect.value;
       renderHome();
     });
 

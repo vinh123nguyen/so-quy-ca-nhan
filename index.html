@@ -359,29 +359,37 @@
 
         <!-- Reports Section (3 independent permission-gated charts) -->
         <div class="reports-section" id="homeReportsSection">
-          <!-- Chart 1: 6-Month Deposit Column Chart -->
+          <!-- Chart 1: 12-Month Deposit Column Chart by Year -->
           <div class="section-card report-card">
-            <div class="section-header">
-              <h2 class="section-title">Tiền gửi 6 tháng gần nhất</h2>
-              <span class="section-count" id="report6mCurrency">VND</span>
+            <div class="section-header report-header-wrap">
+              <h2 class="section-title">Tiền gửi 12 tháng</h2>
+              <div class="report-filters">
+                <select id="report12mYearSelect" class="report-mini-select" aria-label="Chọn năm báo cáo 12 tháng"></select>
+                <span class="section-count" id="report6mCurrency">VND</span>
+              </div>
             </div>
             <div id="reportChart6Months" class="report-body"></div>
           </div>
 
-          <!-- Chart 2: Current Month Withdraw vs Deposit -->
+          <!-- Chart 2: Month Withdraw vs Deposit (Month + Year picker) -->
           <div class="section-card report-card">
-            <div class="section-header">
-              <h2 class="section-title">Rút / Gửi tháng này</h2>
-              <span class="section-count" id="reportMonthLabel">Tháng --</span>
+            <div class="section-header report-header-wrap">
+              <h2 class="section-title">Rút / Gửi theo tháng</h2>
+              <div class="report-filters">
+                <select id="reportRatioMonthSelect" class="report-mini-select" aria-label="Chọn tháng"></select>
+                <select id="reportRatioYearSelect" class="report-mini-select" aria-label="Chọn năm"></select>
+              </div>
             </div>
             <div id="reportChartMonthRatio" class="report-body"></div>
           </div>
 
-          <!-- Chart 3: Total Withdraw vs Total Deposit -->
+          <!-- Chart 3: Total Withdraw vs Total Deposit (All years or specific Year) -->
           <div class="section-card report-card">
-            <div class="section-header">
+            <div class="section-header report-header-wrap">
               <h2 class="section-title">Tổng Rút / Tổng Gửi</h2>
-              <span class="section-count">Toàn bộ</span>
+              <div class="report-filters">
+                <select id="reportTotalYearSelect" class="report-mini-select" aria-label="Chọn năm tổng"></select>
+              </div>
             </div>
             <div id="reportChartTotalRatio" class="report-body"></div>
           </div>
