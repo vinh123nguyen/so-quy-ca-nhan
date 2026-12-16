@@ -586,21 +586,34 @@
         </div>
 
         <div class="settings-grid">
-          <!-- 1. Biometric Settings (Mobile only: Face ID on iPhone, Fingerprint on Android) -->
+          <!-- 1. Biometric Settings (Mobile only: separated Fingerprint & Face ID toggles) -->
           <div class="section-card" id="bioSettingsCard">
             <div class="section-header">
               <h2 class="section-title">Bảo mật &amp; Đăng nhập</h2>
             </div>
-            <div class="bio-setting-card">
+
+            <div class="bio-setting-card" id="bioRowFingerprint">
               <div class="bio-setting-info">
-                <span class="bio-setting-title" id="bioSettingTitle">Vân tay / Khuôn mặt</span>
-                <span class="bio-setting-status" id="bioSettingStatus">Đang tắt</span>
+                <span class="bio-setting-title">Đăng nhập bằng Vân tay</span>
+                <span class="bio-setting-status" id="bioFingerprintStatus">Đang tắt</span>
               </div>
               <label class="vcb-switch">
-                <input type="checkbox" id="toggleBiometricSwitch" />
+                <input type="checkbox" id="toggleFingerprintSwitch" />
                 <span class="vcb-slider"></span>
               </label>
             </div>
+
+            <div class="bio-setting-card" id="bioRowFaceId">
+              <div class="bio-setting-info">
+                <span class="bio-setting-title" id="bioFaceTitle">Đăng nhập bằng Khuôn mặt</span>
+                <span class="bio-setting-status" id="bioFaceStatus">Đang tắt</span>
+              </div>
+              <label class="vcb-switch">
+                <input type="checkbox" id="toggleFaceSwitch" />
+                <span class="vcb-slider"></span>
+              </label>
+            </div>
+
             <p class="bio-setting-note" id="bioSettingNote">
               Khi bật, lần sau mở app hoặc đăng xuất bạn chỉ cần quét sinh trắc học để vào thẳng mà không cần đăng nhập lại.
             </p>
@@ -636,14 +649,14 @@
             </div>
           </div>
 
-          <!-- 3. Data Sync & Export/Import (Owner only) -->
-          <div class="section-card hidden" id="ownerDataSettingsCard">
+          <!-- 3. Google Sheets Sync (Owner only) -->
+          <div class="section-card hidden" id="ownerSheetsSettingsCard">
             <div class="section-header">
-              <h2 class="section-title">Đồng bộ Google Sheets &amp; File</h2>
+              <h2 class="section-title">Đồng bộ Google Sheets Online</h2>
               <span class="sheets-status-badge" id="sheetsStatusBadge">Chưa kết nối</span>
             </div>
 
-            <div class="data-actions-group sheets-box">
+            <div class="data-actions-group sheets-box" style="margin-bottom:0;">
               <span class="data-group-label">Link Google Sheets Web App</span>
               <input
                 type="url"
@@ -656,6 +669,13 @@
                 <button type="button" class="btn-sheets-primary" id="btnSaveAndPullSheets">Lưu &amp; Tải từ Sheets</button>
                 <button type="button" class="btn-sheets-secondary" id="btnPushSheets">Đẩy lên Sheets</button>
               </div>
+            </div>
+          </div>
+
+          <!-- 4. Export / Import Excel & TXT (Owner only) -->
+          <div class="section-card hidden" id="ownerDataSettingsCard">
+            <div class="section-header">
+              <h2 class="section-title">Xuất / Nhập File (Excel &amp; TXT)</h2>
             </div>
 
             <div class="data-actions-group">

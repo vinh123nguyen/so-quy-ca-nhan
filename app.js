@@ -78,6 +78,7 @@
     accountRoleBadge: document.getElementById('accountRoleBadge'),
     btnRefreshUsers: document.getElementById('btnRefreshUsers'),
     ownerSettingsCard: document.getElementById('ownerSettingsCard'),
+    ownerSheetsSettingsCard: document.getElementById('ownerSheetsSettingsCard'),
     ownerDataSettingsCard: document.getElementById('ownerDataSettingsCard'),
     currentOwnerEmailLabel: document.getElementById('currentOwnerEmailLabel'),
     newOwnerEmailInput: document.getElementById('newOwnerEmailInput'),
@@ -149,9 +150,13 @@
     loadingText: document.getElementById('loadingText'),
     bioSettingsCard: document.getElementById('bioSettingsCard'),
     pcSettingsInfoCard: document.getElementById('pcSettingsInfoCard'),
-    bioSettingTitle: document.getElementById('bioSettingTitle'),
-    toggleBiometricSwitch: document.getElementById('toggleBiometricSwitch'),
-    bioSettingStatus: document.getElementById('bioSettingStatus'),
+    bioRowFingerprint: document.getElementById('bioRowFingerprint'),
+    bioRowFaceId: document.getElementById('bioRowFaceId'),
+    bioFaceTitle: document.getElementById('bioFaceTitle'),
+    toggleFingerprintSwitch: document.getElementById('toggleFingerprintSwitch'),
+    toggleFaceSwitch: document.getElementById('toggleFaceSwitch'),
+    bioFingerprintStatus: document.getElementById('bioFingerprintStatus'),
+    bioFaceStatus: document.getElementById('bioFaceStatus'),
     bioSettingNote: document.getElementById('bioSettingNote'),
     toast: document.getElementById('toast'),
   };
@@ -329,12 +334,12 @@
     const isAndroid = /Android/i.test(ua);
     const isMobileUA = Boolean((navigator.userAgentData && navigator.userAgentData.mobile) || isIOS || isAndroid);
     if (isIOS) {
-      return { isMobile: true, label: 'Face ID (Khuôn mặt)', shortLabel: 'Face ID' };
+      return { isMobile: true, isIOS: true, label: 'Face ID (Khuôn mặt)', shortLabel: 'Face ID' };
     }
     if (isAndroid || isMobileUA) {
-      return { isMobile: true, label: 'Vân tay / Khuôn mặt', shortLabel: 'Vân tay' };
+      return { isMobile: true, isIOS: false, label: 'Vân tay / Khuôn mặt', shortLabel: 'Vân tay' };
     }
-    return { isMobile: false, label: '', shortLabel: '' };
+    return { isMobile: false, isIOS: false, label: '', shortLabel: '' };
   }
 
   async function isBiometricAvailable() {
@@ -352,12 +357,21 @@
     }
   }
 
+  function getBiometricLoginLabel(bio, dev) {
+    const hasFp = Boolean(bio && bio.fingerprintEnabled);
+    const hasFace = Boolean(bio && bio.faceEnabled);
+    if (dev.isIOS || (hasFace && !hasFp)) return 'Đăng nhập bằng Face ID (Khuôn mặt)';
+    if (hasFp && !hasFace) return 'Đăng nhập bằng Vân tay';
+    return 'Đăng nhập bằng Vân tay / Khuôn mặt';
+  }
+
   async function refreshBiometricLoginButton() {
     const dev = getBiometricDeviceInfo();
     const bio = loadBiometricRecord();
     const supported = await isBiometricAvailable();
-    if (dev.isMobile && bio && bio.token && supported) {
-      el.biometricLoginTitle.textContent = `Đăng nhập bằng ${dev.shortLabel}`;
+    const anyEnabled = Boolean(bio && (bio.fingerprintEnabled || bio.faceEnabled || (!('fingerprintEnabled' in bio) && !('faceEnabled' in bio))));
+    if (dev.isMobile && bio && bio.token && anyEnabled && supported) {
+      el.biometricLoginTitle.textContent = getBiometricLoginLabel(bio, dev);
       el.biometricAccountHint.textContent = bio.email;
       el.biometricLoginWrap.classList.remove('hidden');
     } else {
@@ -371,6 +385,7 @@
 
     const isOwnerUser = Boolean(session && session.user && session.user.isOwner && !session.offline);
     el.ownerSettingsCard.classList.toggle('hidden', !isOwnerUser);
+    el.ownerSheetsSettingsCard.classList.toggle('hidden', !isOwnerUser);
     el.ownerDataSettingsCard.classList.toggle('hidden', !isOwnerUser);
     if (isOwnerUser) {
       el.currentOwnerEmailLabel.textContent = `Hiện tại: ${session.user.email || ''}`;
@@ -378,7 +393,6 @@
 
     const dev = getBiometricDeviceInfo();
     if (!dev.isMobile) {
-      // Trên PC: ẩn phần sinh trắc học
       el.bioSettingsCard.classList.add('hidden');
       el.pcSettingsInfoCard.classList.toggle('hidden', isOwnerUser);
       return;
@@ -386,98 +400,135 @@
 
     el.bioSettingsCard.classList.remove('hidden');
     el.pcSettingsInfoCard.classList.add('hidden');
-    el.bioSettingTitle.textContent = dev.label;
+    // Trên iPhone chỉ hiện Khuôn mặt (Face ID); trên Android hiện tách riêng cả Vân tay & Khuôn mặt
+    el.bioRowFingerprint.classList.toggle('hidden', dev.isIOS);
+    el.bioFaceTitle.textContent = dev.isIOS ? 'Đăng nhập bằng Face ID (Khuôn mặt)' : 'Đăng nhập bằng Khuôn mặt';
 
     const supported = await isBiometricAvailable();
     const bio = loadBiometricRecord();
     const currentEmail = session && session.user && session.user.email;
-    const isEnabledForMe = Boolean(bio && currentEmail && bio.email === currentEmail);
+    const isForMe = Boolean(bio && currentEmail && bio.email === currentEmail);
+    const fpOn = isForMe && Boolean(bio.fingerprintEnabled);
+    const faceOn = isForMe && Boolean(bio.faceEnabled);
 
     if (!supported) {
-      el.toggleBiometricSwitch.checked = false;
-      el.toggleBiometricSwitch.disabled = true;
-      el.bioSettingStatus.textContent = 'Thiết bị chưa hỗ trợ';
-      el.bioSettingStatus.className = 'bio-setting-status';
-      el.bioSettingNote.textContent = `Tính năng ${dev.label} cần mở bằng link HTTPS (Vercel) trên điện thoại đã bật khóa màn hình.`;
+      el.toggleFingerprintSwitch.checked = false;
+      el.toggleFingerprintSwitch.disabled = true;
+      el.toggleFaceSwitch.checked = false;
+      el.toggleFaceSwitch.disabled = true;
+      el.bioFingerprintStatus.textContent = 'Thiết bị chưa hỗ trợ';
+      el.bioFaceStatus.textContent = 'Thiết bị chưa hỗ trợ';
+      el.bioFingerprintStatus.className = 'bio-setting-status';
+      el.bioFaceStatus.className = 'bio-setting-status';
+      el.bioSettingNote.textContent = 'Tính năng sinh trắc học cần mở bằng link HTTPS (Vercel) trên điện thoại đã bật khóa màn hình.';
       return;
     }
 
     if (session && session.offline) {
-      el.toggleBiometricSwitch.checked = false;
-      el.toggleBiometricSwitch.disabled = true;
-      el.bioSettingStatus.textContent = 'Cần đăng nhập Google Sheets';
-      el.bioSettingStatus.className = 'bio-setting-status';
+      el.toggleFingerprintSwitch.checked = false;
+      el.toggleFingerprintSwitch.disabled = true;
+      el.toggleFaceSwitch.checked = false;
+      el.toggleFaceSwitch.disabled = true;
+      el.bioFingerprintStatus.textContent = 'Cần đăng nhập Google Sheets';
+      el.bioFaceStatus.textContent = 'Cần đăng nhập Google Sheets';
       return;
     }
 
-    el.toggleBiometricSwitch.disabled = false;
-    el.toggleBiometricSwitch.checked = isEnabledForMe;
-    el.bioSettingStatus.textContent = isEnabledForMe ? `Đang bật (${currentEmail})` : 'Đang tắt';
-    el.bioSettingStatus.className = isEnabledForMe ? 'bio-setting-status active' : 'bio-setting-status';
-    el.bioSettingNote.textContent = `Khi bật, lần sau mở app hoặc đăng xuất bạn chỉ cần quét ${dev.shortLabel} để vào thẳng mà không cần đăng nhập lại.`;
+    el.toggleFingerprintSwitch.disabled = false;
+    el.toggleFaceSwitch.disabled = false;
+    el.toggleFingerprintSwitch.checked = fpOn;
+    el.toggleFaceSwitch.checked = faceOn;
+    el.bioFingerprintStatus.textContent = fpOn ? `Đang bật (${currentEmail})` : 'Đang tắt';
+    el.bioFingerprintStatus.className = fpOn ? 'bio-setting-status active' : 'bio-setting-status';
+    el.bioFaceStatus.textContent = faceOn ? `Đang bật (${currentEmail})` : 'Đang tắt';
+    el.bioFaceStatus.className = faceOn ? 'bio-setting-status active' : 'bio-setting-status';
+    el.bioSettingNote.textContent = 'Khi bật, lần sau mở app hoặc đăng xuất bạn chỉ cần quét sinh trắc học để vào thẳng mà không cần đăng nhập lại.';
   }
 
-  async function handleToggleBiometric() {
-    const wantEnable = el.toggleBiometricSwitch.checked;
+  async function handleToggleBiometricMode(mode) {
+    const isFp = mode === 'fingerprint';
+    const switchEl = isFp ? el.toggleFingerprintSwitch : el.toggleFaceSwitch;
+    const labelText = isFp ? 'Vân tay' : 'Khuôn mặt';
+    const wantEnable = switchEl.checked;
+
+    const existing = loadBiometricRecord();
+    const currentEmail = session && session.user && session.user.email;
+    const isForMe = Boolean(existing && currentEmail && existing.email === currentEmail);
+
     if (!wantEnable) {
-      saveBiometricRecord(null);
-      el.bioSettingStatus.textContent = 'Đang tắt';
-      el.bioSettingStatus.className = 'bio-setting-status';
-      showToast('Đã tắt đăng nhập bằng Vân tay / Khuôn mặt.', 'success');
+      if (isForMe) {
+        const nextFp = isFp ? false : Boolean(existing.fingerprintEnabled);
+        const nextFace = isFp ? Boolean(existing.faceEnabled) : false;
+        if (!nextFp && !nextFace) {
+          saveBiometricRecord(null);
+        } else {
+          saveBiometricRecord({ ...existing, fingerprintEnabled: nextFp, faceEnabled: nextFace });
+        }
+      }
+      renderSettingsScreen();
+      showToast(`Đã tắt đăng nhập bằng ${labelText}.`, 'success');
       return;
     }
 
     if (!session || !session.user || !session.token || session.offline) {
-      el.toggleBiometricSwitch.checked = false;
+      switchEl.checked = false;
       showToast('Vui lòng đăng nhập tài khoản trước khi bật sinh trắc học.', 'error');
       return;
     }
 
     try {
-      const challenge = new Uint8Array(32);
-      crypto.getRandomValues(challenge);
-      const userIdBytes = new TextEncoder().encode(session.user.email).slice(0, 64);
+      let credentialIdB64 = isForMe && existing.credentialIdB64 ? existing.credentialIdB64 : '';
 
-      const cred = await navigator.credentials.create({
-        publicKey: {
-          challenge,
-          rp: { name: 'Sổ Quỹ Cá Nhân', id: location.hostname },
-          user: {
-            id: userIdBytes,
-            name: session.user.email,
-            displayName: session.user.fullName || session.user.email,
-          },
-          pubKeyCredParams: [
-            { alg: -7, type: 'public-key' },
-            { alg: -257, type: 'public-key' },
-          ],
-          authenticatorSelection: {
-            authenticatorAttachment: 'platform',
-            userVerification: 'required',
-          },
-          timeout: 60000,
-        },
-      });
+      if (!credentialIdB64) {
+        const challenge = new Uint8Array(32);
+        crypto.getRandomValues(challenge);
+        const userIdBytes = new TextEncoder().encode(session.user.email).slice(0, 64);
 
-      if (!cred || !cred.rawId) {
-        throw new Error('Không tạo được khóa sinh trắc học');
+        const cred = await navigator.credentials.create({
+          publicKey: {
+            challenge,
+            rp: { name: 'Sổ Quỹ Cá Nhân', id: location.hostname },
+            user: {
+              id: userIdBytes,
+              name: session.user.email,
+              displayName: session.user.fullName || session.user.email,
+            },
+            pubKeyCredParams: [
+              { alg: -7, type: 'public-key' },
+              { alg: -257, type: 'public-key' },
+            ],
+            authenticatorSelection: {
+              authenticatorAttachment: 'platform',
+              userVerification: 'required',
+            },
+            timeout: 60000,
+          },
+        });
+
+        if (!cred || !cred.rawId) {
+          throw new Error('Không tạo được khóa sinh trắc học');
+        }
+        credentialIdB64 = bytesToBase64(cred.rawId);
       }
 
+      const nextFp = isFp ? true : Boolean(isForMe && existing.fingerprintEnabled);
+      const nextFace = isFp ? Boolean(isForMe && existing.faceEnabled) : true;
+
       saveBiometricRecord({
-        credentialIdB64: bytesToBase64(cred.rawId),
+        credentialIdB64,
         email: session.user.email,
         token: session.token,
         user: session.user,
+        fingerprintEnabled: nextFp,
+        faceEnabled: nextFace,
       });
 
-      el.bioSettingStatus.textContent = `Đang bật (${session.user.email})`;
-      el.bioSettingStatus.className = 'bio-setting-status active';
-      showToast('Đã bật đăng nhập bằng Vân tay / Khuôn mặt!', 'success');
-    } catch (err) {
-      el.toggleBiometricSwitch.checked = false;
-      el.bioSettingStatus.textContent = 'Đang tắt';
-      el.bioSettingStatus.className = 'bio-setting-status';
-      showToast('Chưa xác thực được Vân tay / Khuôn mặt. Vui lòng thử lại.', 'error');
+      renderSettingsScreen();
+      showToast(`Đã bật đăng nhập bằng ${labelText}!`, 'success');
+    } catch {
+      switchEl.checked = false;
+      renderSettingsScreen();
+      showToast(`Chưa xác thực được ${labelText}. Vui lòng thử lại.`, 'error');
     }
   }
 
@@ -624,6 +675,7 @@
     const isOwnerUser = Boolean(user && user.isOwner && !session.offline);
     el.btnOpenDataInline.classList.toggle('hidden', !isOwnerUser);
     el.ownerSettingsCard.classList.toggle('hidden', !isOwnerUser);
+    el.ownerSheetsSettingsCard.classList.toggle('hidden', !isOwnerUser);
     el.ownerDataSettingsCard.classList.toggle('hidden', !isOwnerUser);
     if (isOwnerUser) {
       el.currentOwnerEmailLabel.textContent = `Hiện tại: ${user.email || ''}`;
@@ -1992,7 +2044,8 @@
 
     el.btnSeedDemo.addEventListener('click', seedDemoData);
     el.btnLogout.addEventListener('click', handleLogout);
-    el.toggleBiometricSwitch.addEventListener('change', handleToggleBiometric);
+    el.toggleFingerprintSwitch.addEventListener('change', () => handleToggleBiometricMode('fingerprint'));
+    el.toggleFaceSwitch.addEventListener('change', () => handleToggleBiometricMode('face'));
     el.btnBiometricLogin.addEventListener('click', handleBiometricLogin);
 
     // Login events
