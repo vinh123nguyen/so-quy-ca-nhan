@@ -1461,7 +1461,7 @@
 
     const txCur = transactions.filter((t) => (t.currency || 'VND') === currency);
 
-    // 1. Chart 1: 12-Month Deposit Column Chart (T1..T12 of selectedReport12mYear)
+    // 1. Chart 1: 12-Month Deposit Column Chart grouped into 4 Quarters (Q1..Q4)
     if (!perms.viewReport6Months) {
       el.reportChart6Months.innerHTML = renderLockedReport('Bạn chưa có quyền xem báo cáo tiền gửi 12 tháng.');
     } else {
@@ -1479,22 +1479,40 @@
       }
       const maxVal = Math.max(...months.map((m) => m.total), 1);
 
+      const quarters = [0, 1, 2, 3].map((qIdx) => {
+        const qMonths = months.slice(qIdx * 3, qIdx * 3 + 3);
+        const qTotal = qMonths.reduce((sum, item) => sum + item.total, 0);
+        return {
+          name: `Quý ${qIdx + 1}`,
+          total: qTotal,
+          months: qMonths,
+        };
+      });
+
       el.reportChart6Months.innerHTML = `
-        <div class="bar-chart-scroll">
-          <div class="bar-chart-12m">
-            ${months.map((m) => {
-              const pct = m.total > 0 ? Math.max(8, Math.round((m.total / maxVal) * 100)) : 4;
-              return `
-                <div class="bar-col" title="${formatMonthLabel(m.ym)}: ${formatMoney(m.total, currency)}">
-                  <span class="bar-val">${formatCompactMoney(m.total, currency)}</span>
-                  <div class="bar-track">
-                    <div class="bar-fill ${m.total === 0 ? 'zero' : ''}" style="height:${pct}%"></div>
-                  </div>
-                  <span class="bar-label">${m.label}</span>
-                </div>
-              `;
-            }).join('')}
-          </div>
+        <div class="quarters-grid">
+          ${quarters.map((q) => `
+            <div class="quarter-box">
+              <div class="quarter-head">
+                <span class="quarter-name">${q.name}</span>
+                <span class="quarter-total" title="${q.name}: ${formatMoney(q.total, currency)}">${formatCompactMoney(q.total, currency)}</span>
+              </div>
+              <div class="quarter-bars">
+                ${q.months.map((m) => {
+                  const pct = m.total > 0 ? Math.max(8, Math.round((m.total / maxVal) * 100)) : 4;
+                  return `
+                    <div class="bar-col" title="${formatMonthLabel(m.ym)}: ${formatMoney(m.total, currency)}">
+                      <span class="bar-val">${formatCompactMoney(m.total, currency)}</span>
+                      <div class="bar-track">
+                        <div class="bar-fill ${m.total === 0 ? 'zero' : ''}" style="height:${pct}%"></div>
+                      </div>
+                      <span class="bar-label">${m.label}</span>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            </div>
+          `).join('')}
         </div>
       `;
     }
