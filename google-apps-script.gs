@@ -25,6 +25,8 @@ const USER_HEADERS = [
   'deleteWithdraw',
   'isAdmin',
   'active',
+  'biometricFingerprint',
+  'biometricFace',
   'createdAt',
 ];
 
@@ -73,40 +75,60 @@ function getOrCreateUserSheet() {
       sheet.appendRow([
         ownerEmail, 'Chủ tài khoản',
         true, true, true, true, true, true, true, true, true,
+        false, false,
         new Date().toISOString(),
       ]);
     }
     return sheet;
   }
 
-  // Tự động nâng cấp nếu sheet Users đang ở định dạng cũ (chưa có cột viewHome)
-  const firstHeader = String(sheet.getRange(1, 3).getValue() || '').trim();
-  if (firstHeader !== 'viewHome') {
+  // Tự động nâng cấp nếu sheet Users chưa có cột biometricFingerprint (cột 12)
+  const col12Header = sheet.getLastColumn() >= 12 ? String(sheet.getRange(1, 12).getValue() || '').trim() : '';
+  if (col12Header !== 'biometricFingerprint') {
     const lastRow = sheet.getLastRow();
     const oldCols = sheet.getLastColumn();
     const migrated = [];
     if (lastRow > 1) {
       const oldRows = sheet.getRange(2, 1, lastRow - 1, oldCols).getValues();
+      const hasPerScreen = oldCols >= 12 && String(sheet.getRange(1, 3).getValue() || '').trim() === 'viewHome';
       for (let i = 0; i < oldRows.length; i++) {
         const r = oldRows[i];
         const em = String(r[0] || '').trim().toLowerCase();
         if (!em) continue;
         const name = String(r[1] || em).trim();
         const isOwner = em === getOwnerEmail();
-        const oldView = isOwner ? true : isTruthy(r[2]);
-        const oldAdd = isOwner ? true : isTruthy(r[3]);
-        const oldDel = isOwner ? true : isTruthy(r[4]);
-        const oldAdmin = isOwner ? true : (oldCols >= 8 ? isTruthy(r[5]) : false);
-        const oldActive = isOwner ? true : (oldCols >= 8 ? isTruthy(r[6]) : isTruthy(r[5]));
-        const created = String(r[oldCols - 1] || new Date().toISOString());
-        migrated.push([
-          em, name,
-          oldView, oldAdd, oldAdd,
-          oldView, oldDel,
-          oldView, oldDel,
-          oldAdmin, oldActive,
-          created,
-        ]);
+        if (hasPerScreen) {
+          migrated.push([
+            em, name,
+            isOwner ? true : isTruthy(r[2]),
+            isOwner ? true : isTruthy(r[3]),
+            isOwner ? true : isTruthy(r[4]),
+            isOwner ? true : isTruthy(r[5]),
+            isOwner ? true : isTruthy(r[6]),
+            isOwner ? true : isTruthy(r[7]),
+            isOwner ? true : isTruthy(r[8]),
+            isOwner ? true : isTruthy(r[9]),
+            isOwner ? true : isTruthy(r[10]),
+            false, false,
+            String(r[11] || new Date().toISOString()),
+          ]);
+        } else {
+          const oldView = isOwner ? true : isTruthy(r[2]);
+          const oldAdd = isOwner ? true : isTruthy(r[3]);
+          const oldDel = isOwner ? true : isTruthy(r[4]);
+          const oldAdmin = isOwner ? true : (oldCols >= 8 ? isTruthy(r[5]) : false);
+          const oldActive = isOwner ? true : (oldCols >= 8 ? isTruthy(r[6]) : isTruthy(r[5]));
+          const created = String(r[oldCols - 1] || new Date().toISOString());
+          migrated.push([
+            em, name,
+            oldView, oldAdd, oldAdd,
+            oldView, oldDel,
+            oldView, oldDel,
+            oldAdmin, oldActive,
+            false, false,
+            created,
+          ]);
+        }
       }
     }
     sheet.clear();
@@ -178,8 +200,10 @@ function readAllUsers() {
       deleteWithdraw: isOwner ? true : isTruthy(row[8]),
       isAdmin: isOwner ? true : isTruthy(row[9]),
       active: isOwner ? true : isTruthy(row[10]),
+      biometricFingerprint: isTruthy(row[11]),
+      biometricFace: isTruthy(row[12]),
       isOwner: isOwner,
-      createdAt: String(row[11] || ''),
+      createdAt: String(row[13] || ''),
     });
   }
   return list;
@@ -207,6 +231,8 @@ function toPublicUser(user) {
     deleteWithdraw: Boolean(user.deleteWithdraw),
     isAdmin: Boolean(user.isAdmin),
     active: Boolean(user.active),
+    biometricFingerprint: Boolean(user.biometricFingerprint),
+    biometricFace: Boolean(user.biometricFace),
     isOwner: Boolean(user.isOwner),
   };
 }
@@ -233,7 +259,7 @@ function upsertApprovedUser(email, fullName, perms) {
   if (existing) {
     sheet.getRange(existing.rowIndex, 2, 1, rowData.length).setValues([rowData]);
   } else {
-    sheet.appendRow([cleanEmail].concat(rowData).concat([new Date().toISOString()]));
+    sheet.appendRow([cleanEmail].concat(rowData).concat([false, false, new Date().toISOString()]));
   }
 }
 
@@ -626,6 +652,19 @@ function doPost(e) {
     const user = validateSessionToken(payload.token);
     if (!user) {
       return jsonOutput({ ok: false, unauthorized: true, error: 'Tài khoản đã bị thu hồi quyền hoặc phiên đăng nhập hết hạn.' });
+    }
+
+    // Lưu trạng thái bật/tắt đăng nhập Vân tay & Khuôn mặt vào sheet Users
+    if (action === 'update_biometric') {
+      const userSheet = getOrCreateUserSheet();
+      const nextFp = Boolean(payload.biometricFingerprint);
+      const nextFace = Boolean(payload.biometricFace);
+      userSheet.getRange(user.rowIndex, 12, 1, 2).setValues([[nextFp, nextFace]]);
+      const refreshed = findUserByEmail(user.email);
+      return jsonOutput({
+        ok: true,
+        user: refreshed ? toPublicUser(refreshed) : toPublicUser(user),
+      });
     }
 
     // ==================== ADMIN USER MANAGEMENT ====================

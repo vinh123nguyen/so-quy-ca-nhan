@@ -408,8 +408,19 @@
     const bio = loadBiometricRecord();
     const currentEmail = session && session.user && session.user.email;
     const isForMe = Boolean(bio && currentEmail && bio.email === currentEmail);
-    const fpOn = isForMe && Boolean(bio.fingerprintEnabled);
-    const faceOn = isForMe && Boolean(bio.faceEnabled);
+
+    // Đọc trạng thái bật/tắt trực tiếp từ sheet Users (session.user)
+    const fpOn = Boolean(session && session.user && session.user.biometricFingerprint);
+    const faceOn = Boolean(session && session.user && session.user.biometricFace);
+
+    // Đồng bộ lại trạng thái local theo sheet Users
+    if (isForMe) {
+      if (!fpOn && !faceOn) {
+        saveBiometricRecord(null);
+      } else if (bio.fingerprintEnabled !== fpOn || bio.faceEnabled !== faceOn) {
+        saveBiometricRecord({ ...bio, fingerprintEnabled: fpOn, faceEnabled: faceOn });
+      }
+    }
 
     if (!supported) {
       el.toggleFingerprintSwitch.checked = false;
@@ -438,11 +449,36 @@
     el.toggleFaceSwitch.disabled = false;
     el.toggleFingerprintSwitch.checked = fpOn;
     el.toggleFaceSwitch.checked = faceOn;
-    el.bioFingerprintStatus.textContent = fpOn ? `Đang bật (${currentEmail})` : 'Đang tắt';
+    const hasLocalKey = Boolean(isForMe && bio.credentialIdB64);
+    el.bioFingerprintStatus.textContent = fpOn
+      ? (hasLocalKey ? `Đang bật (${currentEmail})` : 'Đang bật trên Sheets (cần kích hoạt lại trên máy này)')
+      : 'Đang tắt';
     el.bioFingerprintStatus.className = fpOn ? 'bio-setting-status active' : 'bio-setting-status';
-    el.bioFaceStatus.textContent = faceOn ? `Đang bật (${currentEmail})` : 'Đang tắt';
+    el.bioFaceStatus.textContent = faceOn
+      ? (hasLocalKey ? `Đang bật (${currentEmail})` : 'Đang bật trên Sheets (cần kích hoạt lại trên máy này)')
+      : 'Đang tắt';
     el.bioFaceStatus.className = faceOn ? 'bio-setting-status active' : 'bio-setting-status';
-    el.bioSettingNote.textContent = 'Khi bật, lần sau mở app hoặc đăng xuất bạn chỉ cần quét sinh trắc học để vào thẳng mà không cần đăng nhập lại.';
+    el.bioSettingNote.textContent = 'Trạng thái được tải trực tiếp từ sheet Users. Khi bật, lần sau bạn chỉ cần quét sinh trắc học để vào thẳng app.';
+  }
+
+  async function syncBiometricToSheet(nextFp, nextFace) {
+    if (!sheetsUrl || !session || session.offline || !session.token) return;
+    showLoading('Đang lưu cài đặt sinh trắc học...');
+    try {
+      const json = await apiPost({
+        action: 'update_biometric',
+        token: session.token,
+        biometricFingerprint: Boolean(nextFp),
+        biometricFace: Boolean(nextFace),
+      });
+      if (json && json.ok && json.user) {
+        saveSession({ token: session.token, user: json.user, offline: false });
+      }
+    } catch {
+      // Giữ trạng thái trên máy nếu mất mạng tạm thời
+    } finally {
+      hideLoading();
+    }
   }
 
   async function handleToggleBiometricMode(mode) {
@@ -456,15 +492,16 @@
     const isForMe = Boolean(existing && currentEmail && existing.email === currentEmail);
 
     if (!wantEnable) {
+      const nextFp = isFp ? false : Boolean(isForMe && existing.fingerprintEnabled);
+      const nextFace = isFp ? Boolean(isForMe && existing.faceEnabled) : false;
       if (isForMe) {
-        const nextFp = isFp ? false : Boolean(existing.fingerprintEnabled);
-        const nextFace = isFp ? Boolean(existing.faceEnabled) : false;
         if (!nextFp && !nextFace) {
           saveBiometricRecord(null);
         } else {
           saveBiometricRecord({ ...existing, fingerprintEnabled: nextFp, faceEnabled: nextFace });
         }
       }
+      await syncBiometricToSheet(nextFp, nextFace);
       renderSettingsScreen();
       showToast(`Đã tắt đăng nhập bằng ${labelText}.`, 'success');
       return;
@@ -523,8 +560,9 @@
         faceEnabled: nextFace,
       });
 
+      await syncBiometricToSheet(nextFp, nextFace);
       renderSettingsScreen();
-      showToast(`Đã bật đăng nhập bằng ${labelText}!`, 'success');
+      showToast(`Đã bật đăng nhập bằng ${labelText} và lưu lên Google Sheets!`, 'success');
     } catch {
       switchEl.checked = false;
       renderSettingsScreen();
@@ -1093,6 +1131,9 @@
     }
     if (screenName === 'settings') {
       renderSettingsScreen();
+      if (sheetsUrl && session && !session.offline && session.token) {
+        pullFromSheets({ silent: false }).then(() => renderSettingsScreen());
+      }
     }
 
     renderAll();
