@@ -59,7 +59,7 @@
                 </svg>
               </span>
               <span class="bio-btn-text">
-                <strong>Vân tay / Khuôn mặt</strong>
+                <strong id="biometricLoginTitle">Vân tay / Khuôn mặt</strong>
                 <small id="biometricAccountHint"></small>
               </span>
             </button>
@@ -586,14 +586,14 @@
         </div>
 
         <div class="settings-grid">
-          <!-- 1. Biometric Settings (All users) -->
-          <div class="section-card">
+          <!-- 1. Biometric Settings (Mobile only: Face ID on iPhone, Fingerprint on Android) -->
+          <div class="section-card" id="bioSettingsCard">
             <div class="section-header">
               <h2 class="section-title">Bảo mật &amp; Đăng nhập</h2>
             </div>
             <div class="bio-setting-card">
               <div class="bio-setting-info">
-                <span class="bio-setting-title">Vân tay / Khuôn mặt</span>
+                <span class="bio-setting-title" id="bioSettingTitle">Vân tay / Khuôn mặt</span>
                 <span class="bio-setting-status" id="bioSettingStatus">Đang tắt</span>
               </div>
               <label class="vcb-switch">
@@ -602,7 +602,16 @@
               </label>
             </div>
             <p class="bio-setting-note" id="bioSettingNote">
-              Khi bật, lần sau mở app hoặc đăng xuất bạn chỉ cần quét Vân tay / Face ID để vào thẳng mà không cần đăng nhập lại.
+              Khi bật, lần sau mở app hoặc đăng xuất bạn chỉ cần quét sinh trắc học để vào thẳng mà không cần đăng nhập lại.
+            </p>
+          </div>
+
+          <div class="section-card hidden" id="pcSettingsInfoCard">
+            <div class="section-header">
+              <h2 class="section-title">Bảo mật &amp; Đăng nhập</h2>
+            </div>
+            <p class="bio-setting-note">
+              Tính năng đăng nhập nhanh bằng <strong>Face ID / Vân tay</strong> chỉ hiển thị khi mở ứng dụng trên điện thoại (iOS / Android).
             </p>
           </div>
 

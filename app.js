@@ -46,6 +46,7 @@
     loginEmail: document.getElementById('loginEmail'),
     biometricLoginWrap: document.getElementById('biometricLoginWrap'),
     btnBiometricLogin: document.getElementById('btnBiometricLogin'),
+    biometricLoginTitle: document.getElementById('biometricLoginTitle'),
     biometricAccountHint: document.getElementById('biometricAccountHint'),
     googleSignInWrap: document.getElementById('googleSignInWrap'),
     googleSignInBtn: document.getElementById('googleSignInBtn'),
@@ -146,6 +147,9 @@
     importFileInput: document.getElementById('importFileInput'),
     loadingOverlay: document.getElementById('loadingOverlay'),
     loadingText: document.getElementById('loadingText'),
+    bioSettingsCard: document.getElementById('bioSettingsCard'),
+    pcSettingsInfoCard: document.getElementById('pcSettingsInfoCard'),
+    bioSettingTitle: document.getElementById('bioSettingTitle'),
     toggleBiometricSwitch: document.getElementById('toggleBiometricSwitch'),
     bioSettingStatus: document.getElementById('bioSettingStatus'),
     bioSettingNote: document.getElementById('bioSettingNote'),
@@ -319,7 +323,23 @@
     return arr;
   }
 
+  function getBiometricDeviceInfo() {
+    const ua = navigator.userAgent || '';
+    const isIOS = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const isAndroid = /Android/i.test(ua);
+    const isMobileUA = Boolean((navigator.userAgentData && navigator.userAgentData.mobile) || isIOS || isAndroid);
+    if (isIOS) {
+      return { isMobile: true, label: 'Face ID (Khuôn mặt)', shortLabel: 'Face ID' };
+    }
+    if (isAndroid || isMobileUA) {
+      return { isMobile: true, label: 'Vân tay / Khuôn mặt', shortLabel: 'Vân tay' };
+    }
+    return { isMobile: false, label: '', shortLabel: '' };
+  }
+
   async function isBiometricAvailable() {
+    const dev = getBiometricDeviceInfo();
+    if (!dev.isMobile) return false;
     if (!window.PublicKeyCredential || !navigator.credentials) return false;
     if (location.protocol === 'file:') return false;
     try {
@@ -333,9 +353,11 @@
   }
 
   async function refreshBiometricLoginButton() {
+    const dev = getBiometricDeviceInfo();
     const bio = loadBiometricRecord();
     const supported = await isBiometricAvailable();
-    if (bio && bio.token && supported) {
+    if (dev.isMobile && bio && bio.token && supported) {
+      el.biometricLoginTitle.textContent = `Đăng nhập bằng ${dev.shortLabel}`;
       el.biometricAccountHint.textContent = bio.email;
       el.biometricLoginWrap.classList.remove('hidden');
     } else {
@@ -354,6 +376,18 @@
       el.currentOwnerEmailLabel.textContent = `Hiện tại: ${session.user.email || ''}`;
     }
 
+    const dev = getBiometricDeviceInfo();
+    if (!dev.isMobile) {
+      // Trên PC: ẩn phần sinh trắc học
+      el.bioSettingsCard.classList.add('hidden');
+      el.pcSettingsInfoCard.classList.toggle('hidden', isOwnerUser);
+      return;
+    }
+
+    el.bioSettingsCard.classList.remove('hidden');
+    el.pcSettingsInfoCard.classList.add('hidden');
+    el.bioSettingTitle.textContent = dev.label;
+
     const supported = await isBiometricAvailable();
     const bio = loadBiometricRecord();
     const currentEmail = session && session.user && session.user.email;
@@ -364,7 +398,7 @@
       el.toggleBiometricSwitch.disabled = true;
       el.bioSettingStatus.textContent = 'Thiết bị chưa hỗ trợ';
       el.bioSettingStatus.className = 'bio-setting-status';
-      el.bioSettingNote.textContent = 'Tính năng Vân tay / Khuôn mặt cần mở bằng link HTTPS (Vercel) trên điện thoại/máy tính có Face ID, Touch ID hoặc cảm biến vân tay.';
+      el.bioSettingNote.textContent = `Tính năng ${dev.label} cần mở bằng link HTTPS (Vercel) trên điện thoại đã bật khóa màn hình.`;
       return;
     }
 
@@ -380,7 +414,7 @@
     el.toggleBiometricSwitch.checked = isEnabledForMe;
     el.bioSettingStatus.textContent = isEnabledForMe ? `Đang bật (${currentEmail})` : 'Đang tắt';
     el.bioSettingStatus.className = isEnabledForMe ? 'bio-setting-status active' : 'bio-setting-status';
-    el.bioSettingNote.textContent = 'Khi bật, lần sau mở app hoặc đăng xuất bạn chỉ cần quét Vân tay / Face ID để vào thẳng mà không cần đăng nhập lại.';
+    el.bioSettingNote.textContent = `Khi bật, lần sau mở app hoặc đăng xuất bạn chỉ cần quét ${dev.shortLabel} để vào thẳng mà không cần đăng nhập lại.`;
   }
 
   async function handleToggleBiometric() {
