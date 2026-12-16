@@ -26,6 +26,8 @@
   let session = loadSession(); // { token, user: { email, fullName, canView, canAdd, canDelete, isAdmin }, offline?: boolean }
   let pendingLoginEmail = '';
   let managedUsers = [];
+  let loginHistoryList = [];
+  let activeAdminTab = 'users';
   let heartbeatTimer = null;
   let currentScreen = 'home';
   let hideBalance = false;
@@ -77,6 +79,11 @@
     accountUserLabel: document.getElementById('accountUserLabel'),
     accountRoleBadge: document.getElementById('accountRoleBadge'),
     btnRefreshUsers: document.getElementById('btnRefreshUsers'),
+    tabBtnUsers: document.getElementById('tabBtnUsers'),
+    tabBtnLoginHistory: document.getElementById('tabBtnLoginHistory'),
+    adminPanelUsers: document.getElementById('adminPanelUsers'),
+    adminPanelLoginHistory: document.getElementById('adminPanelLoginHistory'),
+    loginHistoryContainer: document.getElementById('loginHistoryContainer'),
     ownerSettingsCard: document.getElementById('ownerSettingsCard'),
     ownerSheetsSettingsCard: document.getElementById('ownerSheetsSettingsCard'),
     ownerDataSettingsCard: document.getElementById('ownerDataSettingsCard'),
@@ -97,6 +104,11 @@
     homeTotalWithdraw: document.getElementById('homeTotalWithdraw'),
     recentCount: document.getElementById('recentCount'),
     recentTransactionsList: document.getElementById('recentTransactionsList'),
+    report6mCurrency: document.getElementById('report6mCurrency'),
+    reportMonthLabel: document.getElementById('reportMonthLabel'),
+    reportChart6Months: document.getElementById('reportChart6Months'),
+    reportChartMonthRatio: document.getElementById('reportChartMonthRatio'),
+    reportChartTotalRatio: document.getElementById('reportChartTotalRatio'),
 
     // Deposit Form
     depositLockBanner: document.getElementById('depositLockBanner'),
@@ -604,6 +616,9 @@
       const ok = await pullFromSheets({ silent: false });
       hideLoading();
       if (ok) {
+        const dev = getBiometricDeviceInfo();
+        const bioMethod = (dev.isIOS || (bio.faceEnabled && !bio.fingerprintEnabled)) ? 'face_id' : 'fingerprint';
+        apiPost({ action: 'log_biometric_login', token: bio.token, method: bioMethod }).catch(() => {});
         showAppScreen();
         showToast(`Xin chào ${bio.user.email}!`, 'success');
       } else {
@@ -627,6 +642,12 @@
         deleteDeposit: false,
         viewWithdrawHistory: false,
         deleteWithdraw: false,
+        viewReport6Months: false,
+        viewReportMonthRatio: false,
+        viewReportTotalRatio: false,
+        viewUsers: false,
+        editUsers: false,
+        viewLoginHistory: false,
         isAdmin: false,
       };
     }
@@ -639,10 +660,20 @@
         deleteDeposit: true,
         viewWithdrawHistory: true,
         deleteWithdraw: true,
+        viewReport6Months: true,
+        viewReportMonthRatio: true,
+        viewReportTotalRatio: true,
+        viewUsers: false,
+        editUsers: false,
+        viewLoginHistory: false,
         isAdmin: false,
       };
     }
     const u = session.user;
+    const isOwner = Boolean(u.isOwner);
+    const viewUsers = isOwner || Boolean(u.viewUsers);
+    const editUsers = isOwner || Boolean(u.editUsers);
+    const viewLoginHistory = isOwner || Boolean(u.viewLoginHistory);
     return {
       viewHome: Boolean(u.viewHome),
       addDeposit: Boolean(u.addDeposit),
@@ -651,7 +682,13 @@
       deleteDeposit: Boolean(u.deleteDeposit),
       viewWithdrawHistory: Boolean(u.viewWithdrawHistory),
       deleteWithdraw: Boolean(u.deleteWithdraw),
-      isAdmin: Boolean(u.isAdmin),
+      viewReport6Months: Boolean(u.viewReport6Months),
+      viewReportMonthRatio: Boolean(u.viewReportMonthRatio),
+      viewReportTotalRatio: Boolean(u.viewReportTotalRatio),
+      viewUsers,
+      editUsers,
+      viewLoginHistory,
+      isAdmin: viewUsers || viewLoginHistory || isOwner,
     };
   }
 
@@ -677,11 +714,19 @@
       el.accountRoleBadge.classList.add('hidden');
     }
 
-    // Chỉ Admin mới thấy nút Quản lý User
-    const showAdminUsers = perms.isAdmin && !session.offline;
+    // Chỉ người có quyền Xem Quản lý User hoặc Xem LS Đăng nhập mới thấy icon Quản lý
+    const showAdminUsers = (perms.viewUsers || perms.viewLoginHistory) && !session.offline;
     el.btnOpenUsers.classList.toggle('hidden', !showAdminUsers);
+    el.tabBtnUsers.classList.toggle('hidden', !perms.viewUsers);
+    el.tabBtnLoginHistory.classList.toggle('hidden', !perms.viewLoginHistory);
     if (!showAdminUsers && currentScreen === 'users') {
       navigateTo('home');
+    } else if (currentScreen === 'users') {
+      if (activeAdminTab === 'users' && !perms.viewUsers && perms.viewLoginHistory) {
+        switchAdminTab('login-history');
+      } else if (activeAdminTab === 'login-history' && !perms.viewLoginHistory && perms.viewUsers) {
+        switchAdminTab('users');
+      }
     }
 
     // Phân quyền riêng từng màn hình Gửi tiền & Rút tiền (làm mờ không cho thao tác)
@@ -1127,7 +1172,16 @@
       el.withdrawDate.value = getTodayISO();
     }
     if (screenName === 'users') {
-      loadUsersList();
+      const perms = getUserPerms();
+      if (activeAdminTab === 'users' && !perms.viewUsers && perms.viewLoginHistory) {
+        switchAdminTab('login-history');
+      } else if (activeAdminTab === 'login-history' && !perms.viewLoginHistory && perms.viewUsers) {
+        switchAdminTab('users');
+      } else if (activeAdminTab === 'login-history') {
+        loadLoginHistory();
+      } else {
+        loadUsersList();
+      }
     }
     if (screenName === 'settings') {
       renderSettingsScreen();
@@ -1228,6 +1282,9 @@
       el.otherCurrenciesBar.innerHTML = '';
     }
 
+    // Render 3 independent permission-gated report charts
+    renderHomeReports(perms, selectedHomeCurrency);
+
     // Recent transactions (latest 5)
     if (forceMask) {
       el.recentCount.textContent = '***';
@@ -1292,6 +1349,135 @@
         `;
       })
       .join('');
+  }
+
+  // ==================== RENDER HOME REPORTS (3 CHARTS) ====================
+  function formatCompactMoney(amount, currency) {
+    if (!amount) return '0';
+    if (currency === 'VND') {
+      if (amount >= 1e9) return `${(amount / 1e9).toFixed(1).replace(/\.0$/, '')}Tỷ`;
+      if (amount >= 1e6) return `${(amount / 1e6).toFixed(1).replace(/\.0$/, '')}Tr`;
+      if (amount >= 1e3) return `${Math.round(amount / 1e3)}K`;
+      return String(amount);
+    }
+    if (amount >= 1e6) return `${(amount / 1e6).toFixed(1).replace(/\.0$/, '')}M`;
+    if (amount >= 1e3) return `${(amount / 1e3).toFixed(1).replace(/\.0$/, '')}K`;
+    return formatNumber(amount, currency);
+  }
+
+  function renderLockedReport(message) {
+    return `
+      <div class="report-locked">
+        <span class="report-locked-stars">********</span>
+        <span class="report-locked-text">${message}</span>
+      </div>
+    `;
+  }
+
+  function renderDonutReport(depositAmt, withdrawAmt, currency) {
+    const dep = Math.max(0, depositAmt);
+    const wdr = Math.max(0, withdrawAmt);
+    const ratioPct = dep > 0 ? Math.round((wdr / dep) * 1000) / 10 : (wdr > 0 ? 100 : 0);
+    const clampedPct = Math.min(100, Math.max(0, ratioPct));
+    const ringStyle = (dep === 0 && wdr === 0)
+      ? 'background: #e5eee9;'
+      : `background: conic-gradient(#d63638 0% ${clampedPct}%, #006837 ${clampedPct}% 100%);`;
+
+    return `
+      <div class="donut-report">
+        <div class="donut-ring" style="${ringStyle}">
+          <div class="donut-hole">
+            <span class="donut-pct">${ratioPct}%</span>
+            <span class="donut-sub">Đã rút</span>
+          </div>
+        </div>
+        <div class="donut-legend">
+          <div class="legend-item">
+            <span class="legend-left"><span class="legend-dot deposit"></span>Đã gửi</span>
+            <span class="legend-val deposit">${formatMoney(dep, currency)}</span>
+          </div>
+          <div class="legend-item">
+            <span class="legend-left"><span class="legend-dot withdraw"></span>Đã rút</span>
+            <span class="legend-val withdraw">${formatMoney(wdr, currency)}</span>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  function renderHomeReports(perms, currency) {
+    const now = new Date();
+    const curYear = now.getFullYear();
+    const curMonth = now.getMonth() + 1;
+    const curYM = `${curYear}-${String(curMonth).padStart(2, '0')}`;
+
+    el.report6mCurrency.textContent = perms.viewReport6Months ? currency : '***';
+    el.reportMonthLabel.textContent = perms.viewReportMonthRatio ? `T${curMonth}/${curYear}` : 'T**/****';
+
+    const txCur = transactions.filter((t) => (t.currency || 'VND') === currency);
+
+    // 1. Chart 1: 6-Month Deposit Column Chart
+    if (!perms.viewReport6Months) {
+      el.reportChart6Months.innerHTML = renderLockedReport('Bạn chưa có quyền xem báo cáo tiền gửi 6 tháng.');
+    } else {
+      const months = [];
+      for (let offset = 5; offset >= 0; offset--) {
+        const d = new Date(curYear, now.getMonth() - offset, 1);
+        const ym = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+        months.push({ ym, label: `T${d.getMonth() + 1}`, total: 0 });
+      }
+      const monthMap = new Map(months.map((m) => [m.ym, m]));
+      for (const tx of txCur) {
+        if (tx.type !== 'deposit' || !tx.date) continue;
+        const bucket = monthMap.get(tx.date.slice(0, 7));
+        if (bucket) bucket.total += tx.amount;
+      }
+      const maxVal = Math.max(...months.map((m) => m.total), 1);
+
+      el.reportChart6Months.innerHTML = `
+        <div class="bar-chart-6m">
+          ${months.map((m) => {
+            const pct = m.total > 0 ? Math.max(8, Math.round((m.total / maxVal) * 100)) : 4;
+            return `
+              <div class="bar-col" title="${formatMonthLabel(m.ym)}: ${formatMoney(m.total, currency)}">
+                <span class="bar-val">${formatCompactMoney(m.total, currency)}</span>
+                <div class="bar-track">
+                  <div class="bar-fill ${m.total === 0 ? 'zero' : ''}" style="height:${pct}%"></div>
+                </div>
+                <span class="bar-label">${m.label}</span>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `;
+    }
+
+    // 2. Chart 2: Current Month Withdraw vs Deposit
+    if (!perms.viewReportMonthRatio) {
+      el.reportChartMonthRatio.innerHTML = renderLockedReport('Bạn chưa có quyền xem báo cáo Rút/Gửi tháng này.');
+    } else {
+      let monthDep = 0;
+      let monthWdr = 0;
+      for (const tx of txCur) {
+        if (!tx.date || tx.date.slice(0, 7) !== curYM) continue;
+        if (tx.type === 'deposit') monthDep += tx.amount;
+        else if (tx.type === 'withdraw') monthWdr += tx.amount;
+      }
+      el.reportChartMonthRatio.innerHTML = renderDonutReport(monthDep, monthWdr, currency);
+    }
+
+    // 3. Chart 3: Total Withdraw vs Total Deposit
+    if (!perms.viewReportTotalRatio) {
+      el.reportChartTotalRatio.innerHTML = renderLockedReport('Bạn chưa có quyền xem báo cáo Tổng Rút/Tổng Gửi.');
+    } else {
+      let totalDep = 0;
+      let totalWdr = 0;
+      for (const tx of txCur) {
+        if (tx.type === 'deposit') totalDep += tx.amount;
+        else if (tx.type === 'withdraw') totalWdr += tx.amount;
+      }
+      el.reportChartTotalRatio.innerHTML = renderDonutReport(totalDep, totalWdr, currency);
+    }
   }
 
   // ==================== RENDER HISTORY (DEPOSIT / WITHDRAW) ====================
@@ -1630,7 +1816,89 @@
     }
   }
 
-  // ==================== ADMIN USER MANAGEMENT ====================
+  // ==================== ADMIN USER MANAGEMENT & LOGIN HISTORY ====================
+  function switchAdminTab(tabName) {
+    activeAdminTab = tabName;
+    const isUsers = tabName === 'users';
+    el.tabBtnUsers.classList.toggle('active', isUsers);
+    el.tabBtnLoginHistory.classList.toggle('active', !isUsers);
+    el.adminPanelUsers.classList.toggle('hidden', !isUsers);
+    el.adminPanelLoginHistory.classList.toggle('hidden', isUsers);
+    if (isUsers) {
+      loadUsersList();
+    } else {
+      loadLoginHistory();
+    }
+  }
+
+  function formatLoginMethod(method) {
+    switch (method) {
+      case 'google':
+        return { label: 'Google', cls: 'lh-method-google' };
+      case 'face_id':
+        return { label: 'Face ID', cls: 'lh-method-face_id' };
+      case 'fingerprint':
+        return { label: 'Vân tay', cls: 'lh-method-fingerprint' };
+      default:
+        return { label: 'Gmail OTP', cls: 'lh-method-email_otp' };
+    }
+  }
+
+  function formatLoginDateTime(raw) {
+    if (!raw) return '';
+    // Input: YYYY-MM-DD HH:mm:ss
+    const m = String(raw).match(/^(\d{4})-(\d{2})-(\d{2})\s+(\d{2}:\d{2}:\d{2})$/);
+    if (m) return `${m[4]} — ${m[3]}/${m[2]}/${m[1]}`;
+    return String(raw);
+  }
+
+  async function loadLoginHistory() {
+    if (!getUserPerms().isAdmin || !sheetsUrl || !session || !session.token) return;
+    showLoading('Đang tải lịch sử đăng nhập...');
+    try {
+      const json = await apiPost({ action: 'list_login_history', token: session.token });
+      if (json && json.unauthorized) {
+        saveSession(null);
+        showLoginScreen();
+        return;
+      }
+      if (!json || !json.ok || !Array.isArray(json.history)) {
+        throw new Error((json && json.error) || 'Không tải được lịch sử đăng nhập');
+      }
+      loginHistoryList = json.history;
+      renderLoginHistory();
+    } catch (err) {
+      el.loginHistoryContainer.innerHTML = `<div class="empty-state"><div class="empty-desc">${(err && err.message) || 'Lỗi tải lịch sử đăng nhập.'}</div></div>`;
+    } finally {
+      hideLoading();
+    }
+  }
+
+  function renderLoginHistory() {
+    if (!loginHistoryList.length) {
+      el.loginHistoryContainer.innerHTML = `
+        <div class="empty-state">
+          <div class="empty-title">Chưa có lịch sử đăng nhập</div>
+          <div class="empty-desc">Mọi lượt đăng nhập bằng Google, Gmail OTP, Face ID hoặc Vân tay sẽ hiển thị tại đây.</div>
+        </div>
+      `;
+      return;
+    }
+
+    el.loginHistoryContainer.innerHTML = loginHistoryList.map((item) => {
+      const badge = formatLoginMethod(item.method);
+      return `
+        <article class="lh-card">
+          <div class="lh-info">
+            <span class="lh-email">${item.email}</span>
+            <span class="lh-time">${formatLoginDateTime(item.loginAt)}</span>
+          </div>
+          <span class="lh-method-badge ${badge.cls}">${badge.label}</span>
+        </article>
+      `;
+    }).join('');
+  }
+
   async function loadUsersList() {
     if (!getUserPerms().isAdmin || !sheetsUrl || !session || !session.token) return;
     showLoading('Đang tải danh sách User...');
@@ -1659,17 +1927,20 @@
       return;
     }
 
+    const canEditAnyUser = getUserPerms().editUsers;
+
     el.usersListContainer.innerHTML = managedUsers.map((u) => {
       const lockOwner = Boolean(u.isOwner);
-      const dis = lockOwner ? 'disabled' : '';
-      const disCls = lockOwner ? 'disabled' : '';
+      const readOnly = lockOwner || !canEditAnyUser;
+      const dis = readOnly ? 'disabled' : '';
+      const disCls = readOnly ? 'disabled' : '';
       return `
         <article class="user-card" data-user-email="${u.email}">
           <div class="user-card-head">
             <div class="user-card-identity">
               <div class="user-card-name">
                 <span>${u.fullName || u.email}</span>
-                ${lockOwner ? '<span class="owner-tag">Chủ hệ thống</span>' : (u.isAdmin ? '<span class="owner-tag">Admin</span>' : '')}
+                ${lockOwner ? '<span class="owner-tag">Chủ hệ thống</span>' : ((u.viewUsers || u.viewLoginHistory) ? '<span class="owner-tag">Quản trị</span>' : '')}
               </div>
               <span class="user-card-email">${u.email}</span>
             </div>
@@ -1729,16 +2000,56 @@
               </div>
             </div>
             <div class="perm-screen-row">
-              <span class="perm-screen-name">Quản lý User</span>
+              <span class="perm-screen-name">BC Gửi 6 tháng</span>
               <div class="perm-screen-checks">
                 <label class="perm-inline-check ${disCls}">
-                  <input type="checkbox" data-perm="isAdmin" ${u.isAdmin ? 'checked' : ''} ${dis} />
-                  <span>Admin</span>
+                  <input type="checkbox" data-perm="viewReport6Months" ${u.viewReport6Months ? 'checked' : ''} ${dis} />
+                  <span>Xem</span>
+                </label>
+              </div>
+            </div>
+            <div class="perm-screen-row">
+              <span class="perm-screen-name">BC Rút/Gửi tháng</span>
+              <div class="perm-screen-checks">
+                <label class="perm-inline-check ${disCls}">
+                  <input type="checkbox" data-perm="viewReportMonthRatio" ${u.viewReportMonthRatio ? 'checked' : ''} ${dis} />
+                  <span>Xem</span>
+                </label>
+              </div>
+            </div>
+            <div class="perm-screen-row">
+              <span class="perm-screen-name">BC Tổng Rút/Gửi</span>
+              <div class="perm-screen-checks">
+                <label class="perm-inline-check ${disCls}">
+                  <input type="checkbox" data-perm="viewReportTotalRatio" ${u.viewReportTotalRatio ? 'checked' : ''} ${dis} />
+                  <span>Xem</span>
+                </label>
+              </div>
+            </div>
+            <div class="perm-screen-row">
+              <span class="perm-screen-name">Tab Quản lý User</span>
+              <div class="perm-screen-checks">
+                <label class="perm-inline-check ${disCls}">
+                  <input type="checkbox" data-perm="viewUsers" ${u.viewUsers ? 'checked' : ''} ${dis} />
+                  <span>Xem</span>
+                </label>
+                <label class="perm-inline-check ${disCls}">
+                  <input type="checkbox" data-perm="editUsers" ${u.editUsers ? 'checked' : ''} ${dis} />
+                  <span>Sửa</span>
+                </label>
+              </div>
+            </div>
+            <div class="perm-screen-row">
+              <span class="perm-screen-name">Tab LS Đăng nhập</span>
+              <div class="perm-screen-checks">
+                <label class="perm-inline-check ${disCls}">
+                  <input type="checkbox" data-perm="viewLoginHistory" ${u.viewLoginHistory ? 'checked' : ''} ${dis} />
+                  <span>Xem</span>
                 </label>
               </div>
             </div>
           </div>
-          ${lockOwner ? '' : `
+          ${(lockOwner || !canEditAnyUser) ? '' : `
           <div class="user-card-footer">
             <button type="button" class="btn-delete-user" data-delete-user="${u.email}">
               Xóa User khỏi hệ thống
@@ -1751,6 +2062,11 @@
   }
 
   async function handleUpdateUserPerms(cardEl) {
+    if (!getUserPerms().editUsers) {
+      showToast('Bạn chưa có quyền Sửa phân quyền User.', 'error');
+      renderUsersList();
+      return;
+    }
     const email = cardEl.dataset.userEmail;
     const target = managedUsers.find((u) => u.email === email);
     if (!target || target.isOwner) return;
@@ -1767,7 +2083,12 @@
       deleteDeposit: cardEl.querySelector('[data-perm="deleteDeposit"]').checked,
       viewWithdrawHistory: cardEl.querySelector('[data-perm="viewWithdrawHistory"]').checked,
       deleteWithdraw: cardEl.querySelector('[data-perm="deleteWithdraw"]').checked,
-      isAdmin: cardEl.querySelector('[data-perm="isAdmin"]').checked,
+      viewReport6Months: cardEl.querySelector('[data-perm="viewReport6Months"]').checked,
+      viewReportMonthRatio: cardEl.querySelector('[data-perm="viewReportMonthRatio"]').checked,
+      viewReportTotalRatio: cardEl.querySelector('[data-perm="viewReportTotalRatio"]').checked,
+      viewUsers: cardEl.querySelector('[data-perm="viewUsers"]').checked,
+      editUsers: cardEl.querySelector('[data-perm="editUsers"]').checked,
+      viewLoginHistory: cardEl.querySelector('[data-perm="viewLoginHistory"]').checked,
       active: true,
     };
 
@@ -2102,7 +2423,15 @@
       el.loginSheetsDetails.classList.add('hidden');
       showToast('Đã lưu cấu hình kết nối!', 'success');
     });
-    el.btnRefreshUsers.addEventListener('click', loadUsersList);
+    el.btnRefreshUsers.addEventListener('click', () => {
+      if (activeAdminTab === 'login-history') {
+        loadLoginHistory();
+      } else {
+        loadUsersList();
+      }
+    });
+    el.tabBtnUsers.addEventListener('click', () => switchAdminTab('users'));
+    el.tabBtnLoginHistory.addEventListener('click', () => switchAdminTab('login-history'));
     el.btnChangeOwner.addEventListener('click', handleChangeOwner);
     el.usersListContainer.addEventListener('change', (e) => {
       const cb = e.target.closest('input[data-perm]');

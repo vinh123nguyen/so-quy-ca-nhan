@@ -27,8 +27,17 @@ const USER_HEADERS = [
   'active',
   'biometricFingerprint',
   'biometricFace',
+  'viewReport6Months',
+  'viewReportMonthRatio',
+  'viewReportTotalRatio',
+  'viewUsers',
+  'editUsers',
+  'viewLoginHistory',
   'createdAt',
 ];
+
+const LOGIN_HISTORY_SHEET_NAME = 'LoginHistory';
+const LOGIN_HISTORY_HEADERS = ['id', 'email', 'loginAt', 'method'];
 
 const TOKEN_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 ngày
 const OTP_TTL_SECONDS = 300; // 5 phút
@@ -61,6 +70,52 @@ function getOrCreateTxSheet() {
   return sheet;
 }
 
+function getOrCreateLoginHistorySheet() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sheet = ss.getSheetByName(LOGIN_HISTORY_SHEET_NAME);
+  if (!sheet) {
+    sheet = ss.insertSheet(LOGIN_HISTORY_SHEET_NAME);
+  }
+  if (sheet.getLastRow() === 0) {
+    sheet.appendRow(LOGIN_HISTORY_HEADERS);
+    sheet.getRange(1, 1, 1, LOGIN_HISTORY_HEADERS.length).setFontWeight('bold');
+  }
+  return sheet;
+}
+
+function recordLoginHistory(email, method) {
+  try {
+    const sheet = getOrCreateLoginHistorySheet();
+    const id = 'lh_' + Date.now() + '_' + Utilities.getUuid().slice(0, 6);
+    const nowStr = Utilities.formatDate(new Date(), 'Asia/Ho_Chi_Minh', 'yyyy-MM-dd HH:mm:ss');
+    sheet.appendRow([id, String(email || '').trim().toLowerCase(), "'" + nowStr, String(method || 'email_otp')]);
+  } catch (e) {}
+}
+
+function readLoginHistory() {
+  const sheet = getOrCreateLoginHistorySheet();
+  const lastRow = sheet.getLastRow();
+  if (lastRow <= 1) return [];
+
+  const values = sheet.getRange(2, 1, lastRow - 1, LOGIN_HISTORY_HEADERS.length).getValues();
+  const list = [];
+  for (let i = values.length - 1; i >= 0; i--) {
+    const row = values[i];
+    const id = String(row[0] || '').trim();
+    const email = String(row[1] || '').trim().toLowerCase();
+    let loginAt = row[2];
+    if (loginAt instanceof Date) {
+      loginAt = Utilities.formatDate(loginAt, 'Asia/Ho_Chi_Minh', 'yyyy-MM-dd HH:mm:ss');
+    } else {
+      loginAt = String(loginAt || '').trim();
+    }
+    const method = String(row[3] || '').trim();
+    if (!email) continue;
+    list.push({ id, email, loginAt, method });
+  }
+  return list;
+}
+
 function getOrCreateUserSheet() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   let sheet = ss.getSheetByName(USER_SHEET_NAME);
@@ -76,21 +131,25 @@ function getOrCreateUserSheet() {
         ownerEmail, 'Chủ tài khoản',
         true, true, true, true, true, true, true, true, true,
         false, false,
+        true, true, true,
+        true, true, true,
         new Date().toISOString(),
       ]);
     }
     return sheet;
   }
 
-  // Tự động nâng cấp nếu sheet Users chưa có cột biometricFingerprint (cột 12)
-  const col12Header = sheet.getLastColumn() >= 12 ? String(sheet.getRange(1, 12).getValue() || '').trim() : '';
-  if (col12Header !== 'biometricFingerprint') {
+  // Tự động nâng cấp nếu sheet Users chưa có cột viewUsers (cột 17)
+  const col17Header = sheet.getLastColumn() >= 17 ? String(sheet.getRange(1, 17).getValue() || '').trim() : '';
+  if (col17Header !== 'viewUsers') {
     const lastRow = sheet.getLastRow();
     const oldCols = sheet.getLastColumn();
     const migrated = [];
     if (lastRow > 1) {
       const oldRows = sheet.getRange(2, 1, lastRow - 1, oldCols).getValues();
       const hasPerScreen = oldCols >= 12 && String(sheet.getRange(1, 3).getValue() || '').trim() === 'viewHome';
+      const hasBio = oldCols >= 14 && String(sheet.getRange(1, 12).getValue() || '').trim() === 'biometricFingerprint';
+      const hasReports = oldCols >= 17 && String(sheet.getRange(1, 14).getValue() || '').trim() === 'viewReport6Months';
       for (let i = 0; i < oldRows.length; i++) {
         const r = oldRows[i];
         const em = String(r[0] || '').trim().toLowerCase();
@@ -98,19 +157,29 @@ function getOrCreateUserSheet() {
         const name = String(r[1] || em).trim();
         const isOwner = em === getOwnerEmail();
         if (hasPerScreen) {
+          const vHome = isOwner ? true : isTruthy(r[2]);
+          const isAdm = isOwner ? true : isTruthy(r[9]);
+          const bioFp = hasBio ? isTruthy(r[11]) : false;
+          const bioFace = hasBio ? isTruthy(r[12]) : false;
+          const r6 = isOwner ? true : (hasReports ? isTruthy(r[13]) : vHome);
+          const rm = isOwner ? true : (hasReports ? isTruthy(r[14]) : vHome);
+          const rt = isOwner ? true : (hasReports ? isTruthy(r[15]) : vHome);
+          const created = String(r[oldCols - 1] || new Date().toISOString());
           migrated.push([
             em, name,
-            isOwner ? true : isTruthy(r[2]),
+            vHome,
             isOwner ? true : isTruthy(r[3]),
             isOwner ? true : isTruthy(r[4]),
             isOwner ? true : isTruthy(r[5]),
             isOwner ? true : isTruthy(r[6]),
             isOwner ? true : isTruthy(r[7]),
             isOwner ? true : isTruthy(r[8]),
-            isOwner ? true : isTruthy(r[9]),
+            isAdm,
             isOwner ? true : isTruthy(r[10]),
-            false, false,
-            String(r[11] || new Date().toISOString()),
+            bioFp, bioFace,
+            r6, rm, rt,
+            isAdm, isAdm, isAdm,
+            created,
           ]);
         } else {
           const oldView = isOwner ? true : isTruthy(r[2]);
@@ -126,6 +195,8 @@ function getOrCreateUserSheet() {
             oldView, oldDel,
             oldAdmin, oldActive,
             false, false,
+            oldView, oldView, oldView,
+            oldAdmin, oldAdmin, oldAdmin,
             created,
           ]);
         }
@@ -202,8 +273,14 @@ function readAllUsers() {
       active: isOwner ? true : isTruthy(row[10]),
       biometricFingerprint: isTruthy(row[11]),
       biometricFace: isTruthy(row[12]),
+      viewReport6Months: isOwner ? true : isTruthy(row[13]),
+      viewReportMonthRatio: isOwner ? true : isTruthy(row[14]),
+      viewReportTotalRatio: isOwner ? true : isTruthy(row[15]),
+      viewUsers: isOwner ? true : isTruthy(row[16]),
+      editUsers: isOwner ? true : isTruthy(row[17]),
+      viewLoginHistory: isOwner ? true : isTruthy(row[18]),
       isOwner: isOwner,
-      createdAt: String(row[13] || ''),
+      createdAt: String(row[19] || ''),
     });
   }
   return list;
@@ -229,10 +306,16 @@ function toPublicUser(user) {
     deleteDeposit: Boolean(user.deleteDeposit),
     viewWithdrawHistory: Boolean(user.viewWithdrawHistory),
     deleteWithdraw: Boolean(user.deleteWithdraw),
-    isAdmin: Boolean(user.isAdmin),
+    isAdmin: Boolean(user.isAdmin || user.viewUsers || user.viewLoginHistory),
     active: Boolean(user.active),
     biometricFingerprint: Boolean(user.biometricFingerprint),
     biometricFace: Boolean(user.biometricFace),
+    viewReport6Months: Boolean(user.viewReport6Months),
+    viewReportMonthRatio: Boolean(user.viewReportMonthRatio),
+    viewReportTotalRatio: Boolean(user.viewReportTotalRatio),
+    viewUsers: Boolean(user.viewUsers),
+    editUsers: Boolean(user.editUsers),
+    viewLoginHistory: Boolean(user.viewLoginHistory),
     isOwner: Boolean(user.isOwner),
   };
 }
@@ -251,15 +334,24 @@ function upsertApprovedUser(email, fullName, perms) {
     Boolean(perms.deleteDeposit),
     Boolean(perms.viewWithdrawHistory),
     Boolean(perms.deleteWithdraw),
-    Boolean(perms.isAdmin),
+    Boolean(perms.isAdmin || perms.viewUsers || perms.viewLoginHistory),
     true,
+  ];
+  const extraData = [
+    Boolean(perms.viewReport6Months),
+    Boolean(perms.viewReportMonthRatio),
+    Boolean(perms.viewReportTotalRatio),
+    Boolean(perms.viewUsers),
+    Boolean(perms.editUsers),
+    Boolean(perms.viewLoginHistory),
   ];
 
   const existing = findUserByEmail(cleanEmail);
   if (existing) {
     sheet.getRange(existing.rowIndex, 2, 1, rowData.length).setValues([rowData]);
+    sheet.getRange(existing.rowIndex, 14, 1, extraData.length).setValues([extraData]);
   } else {
-    sheet.appendRow([cleanEmail].concat(rowData).concat([false, false, new Date().toISOString()]));
+    sheet.appendRow([cleanEmail].concat(rowData).concat([false, false]).concat(extraData).concat([new Date().toISOString()]));
   }
 }
 
@@ -342,9 +434,9 @@ function readAllTransactions() {
 function getTransactionsForUser(user) {
   if (!user) return [];
   const all = readAllTransactions();
-  if (user.viewHome) return all;
+  if (user.viewHome || user.viewReportMonthRatio || user.viewReportTotalRatio) return all;
   return all.filter(function (tx) {
-    if (tx.type === 'deposit') return Boolean(user.viewDepositHistory);
+    if (tx.type === 'deposit') return Boolean(user.viewDepositHistory || user.viewReport6Months);
     if (tx.type === 'withdraw') return Boolean(user.viewWithdrawHistory);
     return false;
   });
@@ -356,6 +448,7 @@ function resolvePresetPermissions(preset) {
       viewHome: false, addDeposit: false, addWithdraw: false,
       viewDepositHistory: false, deleteDeposit: false,
       viewWithdrawHistory: false, deleteWithdraw: false,
+      viewReport6Months: false, viewReportMonthRatio: false, viewReportTotalRatio: false,
       isAdmin: false,
       label: 'Chỉ vào (Tất cả quyền đang tắt — Admin tự cấp sau)',
     };
@@ -365,6 +458,7 @@ function resolvePresetPermissions(preset) {
       viewHome: true, addDeposit: true, addWithdraw: true,
       viewDepositHistory: true, deleteDeposit: true,
       viewWithdrawHistory: true, deleteWithdraw: true,
+      viewReport6Months: true, viewReportMonthRatio: true, viewReportTotalRatio: true,
       isAdmin: false,
       label: 'Toàn quyền sử dụng (Tất cả màn hình)',
     };
@@ -374,6 +468,7 @@ function resolvePresetPermissions(preset) {
       viewHome: false, addDeposit: true, addWithdraw: true,
       viewDepositHistory: false, deleteDeposit: false,
       viewWithdrawHistory: false, deleteWithdraw: false,
+      viewReport6Months: false, viewReportMonthRatio: false, viewReportTotalRatio: false,
       isAdmin: false,
       label: 'Chỉ thêm Gửi/Rút (Ẩn số dư & lịch sử)',
     };
@@ -382,6 +477,7 @@ function resolvePresetPermissions(preset) {
     viewHome: true, addDeposit: false, addWithdraw: false,
     viewDepositHistory: true, deleteDeposit: false,
     viewWithdrawHistory: true, deleteWithdraw: false,
+    viewReport6Months: true, viewReportMonthRatio: true, viewReportTotalRatio: true,
     isAdmin: false,
     label: 'Chỉ xem',
   };
@@ -515,6 +611,7 @@ function doPost(e) {
       }
 
       const token = createSessionToken(user);
+      recordLoginHistory(user.email, 'google');
       return jsonOutput({
         ok: true,
         token: token,
@@ -578,6 +675,7 @@ function doPost(e) {
 
       CacheService.getScriptCache().remove('OTP_' + email);
       const token = createSessionToken(user);
+      recordLoginHistory(user.email, 'email_otp');
       return jsonOutput({
         ok: true,
         token: token,
@@ -667,10 +765,28 @@ function doPost(e) {
       });
     }
 
+    // Ghi nhận lịch sử đăng nhập bằng Face ID / Vân tay
+    if (action === 'log_biometric_login') {
+      const m = String(payload.method || '').trim().toLowerCase();
+      const method = (m === 'face_id' || m === 'fingerprint') ? m : 'fingerprint';
+      recordLoginHistory(user.email, method);
+      return jsonOutput({ ok: true });
+    }
+
     // ==================== ADMIN USER MANAGEMENT ====================
+    if (action === 'list_login_history') {
+      if (!user.viewLoginHistory && !user.isOwner) {
+        return jsonOutput({ ok: false, error: 'Bạn chưa có quyền xem Lịch sử đăng nhập.' });
+      }
+      return jsonOutput({
+        ok: true,
+        history: readLoginHistory(),
+      });
+    }
+
     if (action === 'list_users') {
-      if (!user.isAdmin) {
-        return jsonOutput({ ok: false, error: 'Chỉ Admin mới có quyền quản lý User.' });
+      if (!user.viewUsers && !user.isOwner) {
+        return jsonOutput({ ok: false, error: 'Bạn chưa có quyền xem Quản lý User.' });
       }
       return jsonOutput({
         ok: true,
@@ -679,8 +795,8 @@ function doPost(e) {
     }
 
     if (action === 'update_user') {
-      if (!user.isAdmin) {
-        return jsonOutput({ ok: false, error: 'Chỉ Admin mới có quyền sửa phân quyền User.' });
+      if (!user.editUsers && !user.isOwner) {
+        return jsonOutput({ ok: false, error: 'Bạn chưa có quyền Sửa phân quyền User.' });
       }
       const targetEmail = String(payload.email || '').trim().toLowerCase();
       if (!targetEmail) {
@@ -695,6 +811,9 @@ function doPost(e) {
       }
 
       const nextActive = payload.active === undefined ? targetUser.active : Boolean(payload.active);
+      const nextViewUsers = Boolean(payload.viewUsers);
+      const nextEditUsers = Boolean(payload.editUsers);
+      const nextViewLH = Boolean(payload.viewLoginHistory);
       const userSheet = getOrCreateUserSheet();
       userSheet.getRange(targetUser.rowIndex, 2, 1, 10).setValues([[
         String(payload.fullName || targetUser.fullName).trim(),
@@ -705,8 +824,16 @@ function doPost(e) {
         Boolean(payload.deleteDeposit),
         Boolean(payload.viewWithdrawHistory),
         Boolean(payload.deleteWithdraw),
-        Boolean(payload.isAdmin),
+        Boolean(nextViewUsers || nextEditUsers || nextViewLH),
         nextActive,
+      ]]);
+      userSheet.getRange(targetUser.rowIndex, 14, 1, 6).setValues([[
+        Boolean(payload.viewReport6Months),
+        Boolean(payload.viewReportMonthRatio),
+        Boolean(payload.viewReportTotalRatio),
+        nextViewUsers,
+        nextEditUsers,
+        nextViewLH,
       ]]);
 
       if (!nextActive) {
@@ -720,8 +847,8 @@ function doPost(e) {
     }
 
     if (action === 'delete_user') {
-      if (!user.isAdmin) {
-        return jsonOutput({ ok: false, error: 'Chỉ Admin mới có quyền xóa User.' });
+      if (!user.editUsers && !user.isOwner) {
+        return jsonOutput({ ok: false, error: 'Bạn chưa có quyền xóa User.' });
       }
       const targetEmail = String(payload.email || '').trim().toLowerCase();
       if (!targetEmail) {
@@ -755,7 +882,7 @@ function doPost(e) {
       }
 
       PropertiesService.getScriptProperties().setProperty('OWNER_EMAIL', newOwnerEmail);
-      upsertApprovedUser(newOwnerEmail, payload.newOwnerName || newOwnerEmail.split('@')[0], {
+      upsertApprovedUser(newOwnerEmail, payload.newOwnerName || newOwnerEmail, {
         viewHome: true,
         addDeposit: true,
         addWithdraw: true,
@@ -763,6 +890,12 @@ function doPost(e) {
         deleteDeposit: true,
         viewWithdrawHistory: true,
         deleteWithdraw: true,
+        viewReport6Months: true,
+        viewReportMonthRatio: true,
+        viewReportTotalRatio: true,
+        viewUsers: true,
+        editUsers: true,
+        viewLoginHistory: true,
         isAdmin: true,
       });
 

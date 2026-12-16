@@ -357,6 +357,36 @@
           </div>
         </div>
 
+        <!-- Reports Section (3 independent permission-gated charts) -->
+        <div class="reports-section" id="homeReportsSection">
+          <!-- Chart 1: 6-Month Deposit Column Chart -->
+          <div class="section-card report-card">
+            <div class="section-header">
+              <h2 class="section-title">Tiền gửi 6 tháng gần nhất</h2>
+              <span class="section-count" id="report6mCurrency">VND</span>
+            </div>
+            <div id="reportChart6Months" class="report-body"></div>
+          </div>
+
+          <!-- Chart 2: Current Month Withdraw vs Deposit -->
+          <div class="section-card report-card">
+            <div class="section-header">
+              <h2 class="section-title">Rút / Gửi tháng này</h2>
+              <span class="section-count" id="reportMonthLabel">Tháng --</span>
+            </div>
+            <div id="reportChartMonthRatio" class="report-body"></div>
+          </div>
+
+          <!-- Chart 3: Total Withdraw vs Total Deposit -->
+          <div class="section-card report-card">
+            <div class="section-header">
+              <h2 class="section-title">Tổng Rút / Tổng Gửi</h2>
+              <span class="section-count">Toàn bộ</span>
+            </div>
+            <div id="reportChartTotalRatio" class="report-body"></div>
+          </div>
+        </div>
+
         <!-- Recent Transactions -->
         <div class="section-card">
           <div class="section-header">
@@ -567,7 +597,22 @@
           </button>
         </div>
 
-        <div id="usersListContainer" class="users-list"></div>
+        <div class="admin-subtabs" role="tablist">
+          <button type="button" class="admin-subtab active" id="tabBtnUsers" data-admin-tab="users">
+            Quản lý User
+          </button>
+          <button type="button" class="admin-subtab" id="tabBtnLoginHistory" data-admin-tab="login-history">
+            Lịch sử đăng nhập
+          </button>
+        </div>
+
+        <div id="adminPanelUsers">
+          <div id="usersListContainer" class="users-list"></div>
+        </div>
+
+        <div id="adminPanelLoginHistory" class="hidden">
+          <div id="loginHistoryContainer" class="login-history-list"></div>
+        </div>
       </section>
 
       <!-- ==================== SCREEN 7: SETTINGS ==================== -->
