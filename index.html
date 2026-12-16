@@ -214,36 +214,12 @@
         </div>
         </div>
         <div class="header-actions">
-          <button type="button" class="icon-btn" id="btnOpenBioModal" title="Cài đặt Vân tay / Khuôn mặt" aria-label="Cài đặt Vân tay và Khuôn mặt">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M2 12C2 6.5 6.5 2 12 2a10 10 0 0 1 8 4"/>
-              <path d="M5 19.5C5.5 18 6 15 6 12c0-.7.12-1.37.34-2"/>
-              <path d="M17.29 21.02c.12-.6.43-2.3.5-3.02"/>
-              <path d="M12 10a2 2 0 0 0-2 2c0 1.02-.1 2.51-.26 4"/>
-              <path d="M8.65 22c.21-.66.45-1.32.57-2"/>
-              <path d="M14 13.12c0 2.38 0 6.38-1 8.88"/>
-              <path d="M9 6.8a6 6 0 0 1 9 5.2c0 .47 0 1.17-.02 2"/>
-            </svg>
-          </button>
           <button type="button" class="icon-btn hidden" id="btnOpenUsers" data-nav="users" title="Quản lý User &amp; Phân quyền" aria-label="Quản lý User và Phân quyền">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/>
               <circle cx="9" cy="7" r="4"/>
               <path d="M23 21v-2a4 4 0 0 0-3-3.87"/>
               <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
-            </svg>
-          </button>
-          <button type="button" class="icon-btn" id="btnOpenDataModal" title="Đồng bộ Google Sheets &amp; File" aria-label="Đồng bộ Google Sheets và File">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
-              <polyline points="14 2 14 8 20 8"/>
-              <path d="M12 18v-6"/>
-              <path d="m9 15 3 3 3-3"/>
-            </svg>
-          </button>
-          <button type="button" class="icon-btn" id="btnSeedDemo" title="Tạo dữ liệu mẫu" aria-label="Tạo dữ liệu mẫu">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M12 3v3m0 12v3M3 12h3m12 0h3M5.6 5.6l2.1 2.1m8.6 8.6 2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/>
             </svg>
           </button>
           <button type="button" class="icon-btn" id="btnLogout" title="Đăng xuất" aria-label="Đăng xuất">
@@ -269,7 +245,7 @@
               <span id="accountUserLabel">Tài khoản Quỹ cá nhân</span>
               <span class="role-badge hidden" id="accountRoleBadge">Admin</span>
             </span>
-            <span class="storage-pill" id="btnOpenDataInline" role="button" tabindex="0">Google Sheets / Excel</span>
+            <span class="storage-pill" id="btnOpenDataInline" data-nav="settings" role="button" tabindex="0">Google Sheets / Excel</span>
           </div>
           <div class="balance-card-top">
             <div class="balance-label-group">
@@ -591,27 +567,141 @@
           </button>
         </div>
 
-        <div class="owner-settings-card hidden" id="ownerSettingsCard">
-          <div class="owner-settings-head">
-            <span class="owner-settings-title">Cài đặt Tài khoản Chủ hệ thống</span>
-            <span class="owner-current-email" id="currentOwnerEmailLabel"></span>
+        <div id="usersListContainer" class="users-list"></div>
+      </section>
+
+      <!-- ==================== SCREEN 7: SETTINGS ==================== -->
+      <section class="screen" id="screen-settings" data-screen="settings">
+        <div class="page-banner banner-settings">
+          <div class="banner-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="3"/>
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+            </svg>
           </div>
-          <p class="owner-settings-desc">
-            Mail chủ sẽ nhận mọi email duyệt cấp quyền và luôn có toàn quyền cao nhất.
-          </p>
-          <div class="owner-settings-row">
-            <input
-              type="email"
-              id="newOwnerEmailInput"
-              class="form-input owner-email-input"
-              placeholder="Nhập Gmail chủ mới..."
-              autocomplete="off"
-            />
-            <button type="button" class="btn-change-owner" id="btnChangeOwner">Đổi chủ</button>
+          <div>
+            <h1 class="banner-title">Cài đặt</h1>
+            <p class="banner-sub">Bảo mật sinh trắc học, tài khoản chủ &amp; đồng bộ dữ liệu</p>
           </div>
         </div>
 
-        <div id="usersListContainer" class="users-list"></div>
+        <div class="settings-grid">
+          <!-- 1. Biometric Settings (All users) -->
+          <div class="section-card">
+            <div class="section-header">
+              <h2 class="section-title">Bảo mật &amp; Đăng nhập</h2>
+            </div>
+            <div class="bio-setting-card">
+              <div class="bio-setting-info">
+                <span class="bio-setting-title">Vân tay / Khuôn mặt</span>
+                <span class="bio-setting-status" id="bioSettingStatus">Đang tắt</span>
+              </div>
+              <label class="vcb-switch">
+                <input type="checkbox" id="toggleBiometricSwitch" />
+                <span class="vcb-slider"></span>
+              </label>
+            </div>
+            <p class="bio-setting-note" id="bioSettingNote">
+              Khi bật, lần sau mở app hoặc đăng xuất bạn chỉ cần quét Vân tay / Face ID để vào thẳng mà không cần đăng nhập lại.
+            </p>
+          </div>
+
+          <!-- 2. Owner Account Settings (Owner only) -->
+          <div class="owner-settings-card hidden" id="ownerSettingsCard">
+            <div class="owner-settings-head">
+              <span class="owner-settings-title">Đổi Tài khoản Chủ hệ thống</span>
+              <span class="owner-current-email" id="currentOwnerEmailLabel"></span>
+            </div>
+            <p class="owner-settings-desc">
+              Mail chủ sẽ nhận mọi email duyệt cấp quyền và luôn có toàn quyền cao nhất.
+            </p>
+            <div class="owner-settings-row">
+              <input
+                type="email"
+                id="newOwnerEmailInput"
+                class="form-input owner-email-input"
+                placeholder="Nhập Gmail chủ mới..."
+                autocomplete="off"
+              />
+              <button type="button" class="btn-change-owner" id="btnChangeOwner">Đổi chủ</button>
+            </div>
+          </div>
+
+          <!-- 3. Data Sync & Export/Import (Owner only) -->
+          <div class="section-card hidden" id="ownerDataSettingsCard">
+            <div class="section-header">
+              <h2 class="section-title">Đồng bộ Google Sheets &amp; File</h2>
+              <span class="sheets-status-badge" id="sheetsStatusBadge">Chưa kết nối</span>
+            </div>
+
+            <div class="data-actions-group sheets-box">
+              <span class="data-group-label">Link Google Sheets Web App</span>
+              <input
+                type="url"
+                id="sheetsUrlInput"
+                class="form-input sheets-url-input"
+                placeholder="https://script.google.com/macros/s/.../exec"
+                autocomplete="off"
+              />
+              <div class="sheets-btn-row">
+                <button type="button" class="btn-sheets-primary" id="btnSaveAndPullSheets">Lưu &amp; Tải từ Sheets</button>
+                <button type="button" class="btn-sheets-secondary" id="btnPushSheets">Đẩy lên Sheets</button>
+              </div>
+            </div>
+
+            <div class="data-actions-group">
+              <span class="data-group-label">Xuất dữ liệu ra file</span>
+              <div class="data-btn-grid">
+                <button type="button" class="data-action-btn data-excel" id="btnExportExcel">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+                    <polyline points="14 2 14 8 20 8"/>
+                    <path d="M8 13h2l2 4 2-4h2"/>
+                  </svg>
+                  <span>Xuất Excel (.csv)</span>
+                </button>
+                <button type="button" class="data-action-btn data-txt" id="btnExportTxt">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+                    <polyline points="14 2 14 8 20 8"/>
+                    <line x1="8" y1="13" x2="16" y2="13"/>
+                    <line x1="8" y1="17" x2="13" y2="17"/>
+                  </svg>
+                  <span>Xuất file TXT (.txt)</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="data-actions-group">
+              <span class="data-group-label">Nhập dữ liệu từ file (.csv / .txt)</span>
+              <label class="import-dropzone" for="importFileInput">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                  <polyline points="17 8 12 3 7 8"/>
+                  <line x1="12" y1="3" x2="12" y2="15"/>
+                </svg>
+                <span>Chọn file <strong>.csv</strong> (Excel) hoặc <strong>.txt</strong> để nhập</span>
+                <input type="file" id="importFileInput" accept=".csv,.txt" class="hidden" />
+              </label>
+              <div class="import-mode-row">
+                <label class="radio-pill">
+                  <input type="radio" name="importMode" value="merge" checked />
+                  <span>Gộp thêm vào dữ liệu hiện có</span>
+                </label>
+                <label class="radio-pill">
+                  <input type="radio" name="importMode" value="replace" />
+                  <span>Thay thế toàn bộ</span>
+                </label>
+              </div>
+            </div>
+
+            <div class="data-actions-group" style="margin-bottom:0;">
+              <button type="button" class="btn-seed-inline" id="btnSeedDemo">
+                Tạo 6 giao dịch mẫu để thử nghiệm
+              </button>
+            </div>
+          </div>
+        </div>
       </section>
     </main>
 
@@ -652,6 +742,13 @@
         </svg>
         <span>LS Rút</span>
       </button>
+      <button type="button" class="nav-item" data-nav="settings">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="3"/>
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+        </svg>
+        <span>Cài đặt</span>
+      </button>
     </nav>
   </div>
 
@@ -673,121 +770,6 @@
         <button type="button" class="btn-secondary" id="btnCancelDelete">Hủy</button>
         <button type="button" class="btn-danger" id="btnConfirmDelete">Xóa giao dịch</button>
       </div>
-    </div>
-  </div>
-
-  <!-- Data Export/Import Modal (TXT / Excel CSV) -->
-  <div class="modal-backdrop hidden" id="dataModal" role="dialog" aria-modal="true" aria-labelledby="dataModalTitle">
-    <div class="modal-card modal-data">
-      <div class="modal-data-header">
-        <div>
-          <h3 class="modal-title" id="dataModalTitle">Đồng bộ Google Sheets &amp; File</h3>
-          <p class="modal-note-left">Lưu online trên Google Sheets hoặc xuất/nhập file Excel &amp; TXT.</p>
-        </div>
-        <button type="button" class="modal-close-btn" id="btnCloseDataModal" aria-label="Đóng">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-            <line x1="18" y1="6" x2="6" y2="18"/>
-            <line x1="6" y1="6" x2="18" y2="18"/>
-          </svg>
-        </button>
-      </div>
-
-      <div class="data-actions-group sheets-box">
-        <div class="sheets-box-head">
-          <span class="data-group-label" style="margin-bottom:0;">Google Sheets Online</span>
-          <span class="sheets-status-badge" id="sheetsStatusBadge">Chưa kết nối</span>
-        </div>
-        <input
-          type="url"
-          id="sheetsUrlInput"
-          class="form-input sheets-url-input"
-          placeholder="Dán link Web App (https://script.google.com/macros/s/.../exec)"
-          autocomplete="off"
-        />
-        <div class="sheets-btn-row">
-          <button type="button" class="btn-sheets-primary" id="btnSaveAndPullSheets">Lưu &amp; Tải từ Sheets</button>
-          <button type="button" class="btn-sheets-secondary" id="btnPushSheets">Đẩy lên Sheets</button>
-        </div>
-      </div>
-
-      <div class="data-actions-group">
-        <span class="data-group-label">Xuất dữ liệu ra file</span>
-        <div class="data-btn-grid">
-          <button type="button" class="data-action-btn data-excel" id="btnExportExcel">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
-              <polyline points="14 2 14 8 20 8"/>
-              <path d="M8 13h2l2 4 2-4h2"/>
-            </svg>
-            <span>Xuất Excel (.csv)</span>
-          </button>
-          <button type="button" class="data-action-btn data-txt" id="btnExportTxt">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
-              <polyline points="14 2 14 8 20 8"/>
-              <line x1="8" y1="13" x2="16" y2="13"/>
-              <line x1="8" y1="17" x2="13" y2="17"/>
-            </svg>
-            <span>Xuất file TXT (.txt)</span>
-          </button>
-        </div>
-      </div>
-
-      <div class="data-actions-group">
-        <span class="data-group-label">Nhập dữ liệu từ file (.csv / .txt)</span>
-        <label class="import-dropzone" for="importFileInput">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
-            <polyline points="17 8 12 3 7 8"/>
-            <line x1="12" y1="3" x2="12" y2="15"/>
-          </svg>
-          <span>Chọn file <strong>.csv</strong> (Excel) hoặc <strong>.txt</strong> để nhập</span>
-          <input type="file" id="importFileInput" accept=".csv,.txt" class="hidden" />
-        </label>
-        <div class="import-mode-row">
-          <label class="radio-pill">
-            <input type="radio" name="importMode" value="merge" checked />
-            <span>Gộp thêm vào dữ liệu hiện có</span>
-          </label>
-          <label class="radio-pill">
-            <input type="radio" name="importMode" value="replace" />
-            <span>Thay thế toàn bộ</span>
-          </label>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- Biometric Settings Modal (Fingerprint / Face ID) -->
-  <div class="modal-backdrop hidden" id="bioModal" role="dialog" aria-modal="true" aria-labelledby="bioModalTitle">
-    <div class="modal-card modal-data">
-      <div class="modal-data-header">
-        <div>
-          <h3 class="modal-title" id="bioModalTitle">Vân tay &amp; Khuôn mặt</h3>
-          <p class="modal-note-left">Mở khóa nhanh bằng Face ID / Touch ID / Vân tay trên thiết bị này.</p>
-        </div>
-        <button type="button" class="modal-close-btn" id="btnCloseBioModal" aria-label="Đóng">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-            <line x1="18" y1="6" x2="6" y2="18"/>
-            <line x1="6" y1="6" x2="18" y2="18"/>
-          </svg>
-        </button>
-      </div>
-
-      <div class="bio-setting-card">
-        <div class="bio-setting-info">
-          <span class="bio-setting-title">Đăng nhập bằng Vân tay / Khuôn mặt</span>
-          <span class="bio-setting-status" id="bioSettingStatus">Đang tắt</span>
-        </div>
-        <label class="vcb-switch">
-          <input type="checkbox" id="toggleBiometricSwitch" />
-          <span class="vcb-slider"></span>
-        </label>
-      </div>
-
-      <p class="bio-setting-note" id="bioSettingNote">
-        Khi bật, lần sau mở app hoặc đăng xuất bạn chỉ cần quét Vân tay / Khuôn mặt để vào thẳng mà không cần đăng nhập lại.
-      </p>
     </div>
   </div>
 

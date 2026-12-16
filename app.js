@@ -69,9 +69,7 @@
     headerDate: document.getElementById('headerDate'),
     headerBrand: document.getElementById('headerBrand'),
     btnHeaderBack: document.getElementById('btnHeaderBack'),
-    btnOpenBioModal: document.getElementById('btnOpenBioModal'),
     btnOpenUsers: document.getElementById('btnOpenUsers'),
-    btnOpenDataModal: document.getElementById('btnOpenDataModal'),
     btnOpenDataInline: document.getElementById('btnOpenDataInline'),
     btnSeedDemo: document.getElementById('btnSeedDemo'),
     btnLogout: document.getElementById('btnLogout'),
@@ -79,6 +77,7 @@
     accountRoleBadge: document.getElementById('accountRoleBadge'),
     btnRefreshUsers: document.getElementById('btnRefreshUsers'),
     ownerSettingsCard: document.getElementById('ownerSettingsCard'),
+    ownerDataSettingsCard: document.getElementById('ownerDataSettingsCard'),
     currentOwnerEmailLabel: document.getElementById('currentOwnerEmailLabel'),
     newOwnerEmailInput: document.getElementById('newOwnerEmailInput'),
     btnChangeOwner: document.getElementById('btnChangeOwner'),
@@ -133,13 +132,11 @@
     withdrawFilterCurrency: document.getElementById('withdrawFilterCurrency'),
     withdrawHistoryContainer: document.getElementById('withdrawHistoryContainer'),
 
-    // Modal & Toast
+    // Modal & Settings & Toast
     deleteModal: document.getElementById('deleteModal'),
     deleteModalDesc: document.getElementById('deleteModalDesc'),
     btnCancelDelete: document.getElementById('btnCancelDelete'),
     btnConfirmDelete: document.getElementById('btnConfirmDelete'),
-    dataModal: document.getElementById('dataModal'),
-    btnCloseDataModal: document.getElementById('btnCloseDataModal'),
     sheetsUrlInput: document.getElementById('sheetsUrlInput'),
     sheetsStatusBadge: document.getElementById('sheetsStatusBadge'),
     btnSaveAndPullSheets: document.getElementById('btnSaveAndPullSheets'),
@@ -149,8 +146,6 @@
     importFileInput: document.getElementById('importFileInput'),
     loadingOverlay: document.getElementById('loadingOverlay'),
     loadingText: document.getElementById('loadingText'),
-    bioModal: document.getElementById('bioModal'),
-    btnCloseBioModal: document.getElementById('btnCloseBioModal'),
     toggleBiometricSwitch: document.getElementById('toggleBiometricSwitch'),
     bioSettingStatus: document.getElementById('bioSettingStatus'),
     bioSettingNote: document.getElementById('bioSettingNote'),
@@ -348,8 +343,17 @@
     }
   }
 
-  async function openBioModal() {
-    el.bioModal.classList.remove('hidden');
+  async function renderSettingsScreen() {
+    el.sheetsUrlInput.value = sheetsUrl;
+    updateSheetsStatusUI();
+
+    const isOwnerUser = Boolean(session && session.user && session.user.isOwner && !session.offline);
+    el.ownerSettingsCard.classList.toggle('hidden', !isOwnerUser);
+    el.ownerDataSettingsCard.classList.toggle('hidden', !isOwnerUser);
+    if (isOwnerUser) {
+      el.currentOwnerEmailLabel.textContent = `Hiện tại: ${session.user.email || ''}`;
+    }
+
     const supported = await isBiometricAvailable();
     const bio = loadBiometricRecord();
     const currentEmail = session && session.user && session.user.email;
@@ -360,7 +364,7 @@
       el.toggleBiometricSwitch.disabled = true;
       el.bioSettingStatus.textContent = 'Thiết bị chưa hỗ trợ';
       el.bioSettingStatus.className = 'bio-setting-status';
-      el.bioSettingNote.textContent = 'Tính năng Vân tay / Khuôn mặt cần mở bằng đường link HTTPS (Vercel) trên điện thoại/máy tính có Face ID, Touch ID hoặc cảm biến vân tay.';
+      el.bioSettingNote.textContent = 'Tính năng Vân tay / Khuôn mặt cần mở bằng link HTTPS (Vercel) trên điện thoại/máy tính có Face ID, Touch ID hoặc cảm biến vân tay.';
       return;
     }
 
@@ -376,11 +380,7 @@
     el.toggleBiometricSwitch.checked = isEnabledForMe;
     el.bioSettingStatus.textContent = isEnabledForMe ? `Đang bật (${currentEmail})` : 'Đang tắt';
     el.bioSettingStatus.className = isEnabledForMe ? 'bio-setting-status active' : 'bio-setting-status';
-    el.bioSettingNote.textContent = 'Khi bật, lần sau mở app hoặc đăng xuất bạn chỉ cần quét Vân tay / Khuôn mặt để vào thẳng mà không cần đăng nhập lại.';
-  }
-
-  function closeBioModal() {
-    el.bioModal.classList.add('hidden');
+    el.bioSettingNote.textContent = 'Khi bật, lần sau mở app hoặc đăng xuất bạn chỉ cần quét Vân tay / Face ID để vào thẳng mà không cần đăng nhập lại.';
   }
 
   async function handleToggleBiometric() {
@@ -588,10 +588,12 @@
     }
 
     const isOwnerUser = Boolean(user && user.isOwner && !session.offline);
-    el.btnOpenDataModal.classList.toggle('hidden', !isOwnerUser);
     el.btnOpenDataInline.classList.toggle('hidden', !isOwnerUser);
-    el.btnSeedDemo.classList.toggle('hidden', !isOwnerUser);
-    el.btnPushSheets.classList.toggle('hidden', !isOwnerUser);
+    el.ownerSettingsCard.classList.toggle('hidden', !isOwnerUser);
+    el.ownerDataSettingsCard.classList.toggle('hidden', !isOwnerUser);
+    if (isOwnerUser) {
+      el.currentOwnerEmailLabel.textContent = `Hiện tại: ${user.email || ''}`;
+    }
   }
 
   function startSessionHeartbeat() {
@@ -1003,9 +1005,12 @@
     if (screenName === 'users') {
       loadUsersList();
     }
+    if (screenName === 'settings') {
+      renderSettingsScreen();
+    }
 
     renderAll();
-    if (sheetsUrl && session && !session.offline && session.token && screenName !== 'users') {
+    if (sheetsUrl && session && !session.offline && session.token && screenName !== 'users' && screenName !== 'settings') {
       pullFromSheets({ silent: true });
     }
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -1522,13 +1527,6 @@
   }
 
   function renderUsersList() {
-    const isMeOwner = Boolean(session && session.user && session.user.isOwner);
-    const ownerObj = managedUsers.find((u) => u.isOwner);
-    el.ownerSettingsCard.classList.toggle('hidden', !isMeOwner);
-    if (isMeOwner) {
-      el.currentOwnerEmailLabel.textContent = `Hiện tại: ${ownerObj ? ownerObj.email : (session.user.email || '')}`;
-    }
-
     if (!managedUsers.length) {
       el.usersListContainer.innerHTML = `<div class="empty-state"><div class="empty-title">Chưa có User nào</div></div>`;
       return;
@@ -1707,7 +1705,7 @@
       }
       managedUsers = json.users || managedUsers;
       el.newOwnerEmailInput.value = '';
-      renderUsersList();
+      renderSettingsScreen();
       showToast(`Đã đổi tài khoản chủ sang ${newEmail}!`, 'success');
     } catch (err) {
       showToast((err && err.message) || 'Lỗi khi đổi tài khoản chủ.', 'error');
@@ -1834,7 +1832,6 @@
 
       saveTransactions();
       renderAll();
-      closeDataModal();
       await pushActionToSheets(
         { action: 'sync_all', transactions },
         { silent: false, loadingMsg: 'Đang nhập & đồng bộ dữ liệu...' }
@@ -1846,16 +1843,6 @@
       showToast('Lỗi đọc file, vui lòng thử lại.', 'error');
     };
     reader.readAsText(file, 'UTF-8');
-  }
-
-  function openDataModal() {
-    el.sheetsUrlInput.value = sheetsUrl;
-    updateSheetsStatusUI();
-    el.dataModal.classList.remove('hidden');
-  }
-
-  function closeDataModal() {
-    el.dataModal.classList.add('hidden');
   }
 
   // ==================== DEMO DATA ====================
@@ -1971,16 +1958,8 @@
 
     el.btnSeedDemo.addEventListener('click', seedDemoData);
     el.btnLogout.addEventListener('click', handleLogout);
-    el.btnOpenBioModal.addEventListener('click', openBioModal);
-    el.btnCloseBioModal.addEventListener('click', closeBioModal);
     el.toggleBiometricSwitch.addEventListener('change', handleToggleBiometric);
     el.btnBiometricLogin.addEventListener('click', handleBiometricLogin);
-    el.bioModal.addEventListener('click', (e) => {
-      if (e.target === el.bioModal) closeBioModal();
-    });
-    el.btnOpenDataModal.addEventListener('click', openDataModal);
-    el.btnOpenDataInline.addEventListener('click', openDataModal);
-    el.btnCloseDataModal.addEventListener('click', closeDataModal);
 
     // Login events
     el.btnLoginSettings.addEventListener('click', () => {
@@ -2052,9 +2031,6 @@
     el.btnExportExcel.addEventListener('click', exportToExcelCsv);
     el.btnExportTxt.addEventListener('click', exportToTxt);
     el.importFileInput.addEventListener('change', handleImportFile);
-    el.dataModal.addEventListener('click', (e) => {
-      if (e.target === el.dataModal) closeDataModal();
-    });
 
     // Currency chips & live formatting
     setupCurrencyChips(
