@@ -5,6 +5,7 @@
   const SHEETS_URL_KEY = 'vcb_digibank_sheets_url_v1';
   const GOOGLE_CLIENT_ID_KEY = 'vcb_digibank_google_client_id_v1';
   const SESSION_KEY = 'vcb_digibank_session_v1';
+  const BIO_STORAGE_KEY = 'vcb_digibank_biometric_v1';
   const DEFAULT_SHEETS_URL = 'https://script.google.com/macros/s/AKfycbxgyrrIY1afz3zBgbK1Ue7rc4hIB6IVo-DQTm6aDy9nAwYFt0BD7RBCJLGz3QWHM7nGjA/exec';
   const DEFAULT_GOOGLE_CLIENT_ID = '1085692691129-g9o80h2162es5f955pjbht2mkldrl01l.apps.googleusercontent.com';
   const SUPPORTED_CURRENCIES = ['VND', 'USD', 'EUR', 'JPY', 'GBP'];
@@ -43,6 +44,9 @@
     loginStepOtp: document.getElementById('loginStepOtp'),
     loginStepRequest: document.getElementById('loginStepRequest'),
     loginEmail: document.getElementById('loginEmail'),
+    biometricLoginWrap: document.getElementById('biometricLoginWrap'),
+    btnBiometricLogin: document.getElementById('btnBiometricLogin'),
+    biometricAccountHint: document.getElementById('biometricAccountHint'),
     googleSignInWrap: document.getElementById('googleSignInWrap'),
     googleSignInBtn: document.getElementById('googleSignInBtn'),
     loginSheetsDetails: document.getElementById('loginSheetsDetails'),
@@ -65,6 +69,7 @@
     headerDate: document.getElementById('headerDate'),
     headerBrand: document.getElementById('headerBrand'),
     btnHeaderBack: document.getElementById('btnHeaderBack'),
+    btnOpenBioModal: document.getElementById('btnOpenBioModal'),
     btnOpenUsers: document.getElementById('btnOpenUsers'),
     btnOpenDataModal: document.getElementById('btnOpenDataModal'),
     btnOpenDataInline: document.getElementById('btnOpenDataInline'),
@@ -144,6 +149,11 @@
     importFileInput: document.getElementById('importFileInput'),
     loadingOverlay: document.getElementById('loadingOverlay'),
     loadingText: document.getElementById('loadingText'),
+    bioModal: document.getElementById('bioModal'),
+    btnCloseBioModal: document.getElementById('btnCloseBioModal'),
+    toggleBiometricSwitch: document.getElementById('toggleBiometricSwitch'),
+    bioSettingStatus: document.getElementById('bioSettingStatus'),
+    bioSettingNote: document.getElementById('bioSettingNote'),
     toast: document.getElementById('toast'),
   };
 
@@ -270,8 +280,217 @@
     session = nextSession;
     if (session) {
       localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+      // Nếu thiết bị đã bật vân tay cho đúng email này, cập nhật lại token/user mới nhất
+      const bio = loadBiometricRecord();
+      if (bio && session.user && bio.email === session.user.email && !session.offline && session.token) {
+        saveBiometricRecord({ ...bio, token: session.token, user: session.user });
+      }
     } else {
       localStorage.removeItem(SESSION_KEY);
+    }
+  }
+
+  // ==================== BIOMETRIC (WEBAUTHN: FINGERPRINT / FACE ID) ====================
+  function loadBiometricRecord() {
+    try {
+      const raw = localStorage.getItem(BIO_STORAGE_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      return parsed && parsed.credentialIdB64 && parsed.email ? parsed : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function saveBiometricRecord(record) {
+    if (record) {
+      localStorage.setItem(BIO_STORAGE_KEY, JSON.stringify(record));
+    } else {
+      localStorage.removeItem(BIO_STORAGE_KEY);
+    }
+  }
+
+  function bytesToBase64(bytes) {
+    let bin = '';
+    const arr = new Uint8Array(bytes);
+    for (let i = 0; i < arr.length; i++) bin += String.fromCharCode(arr[i]);
+    return btoa(bin);
+  }
+
+  function base64ToBytes(b64) {
+    const bin = atob(b64);
+    const arr = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+    return arr;
+  }
+
+  async function isBiometricAvailable() {
+    if (!window.PublicKeyCredential || !navigator.credentials) return false;
+    if (location.protocol === 'file:') return false;
+    try {
+      if (typeof PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable === 'function') {
+        return await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable();
+      }
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  async function refreshBiometricLoginButton() {
+    const bio = loadBiometricRecord();
+    const supported = await isBiometricAvailable();
+    if (bio && bio.token && supported) {
+      el.biometricAccountHint.textContent = bio.email;
+      el.biometricLoginWrap.classList.remove('hidden');
+    } else {
+      el.biometricLoginWrap.classList.add('hidden');
+    }
+  }
+
+  async function openBioModal() {
+    el.bioModal.classList.remove('hidden');
+    const supported = await isBiometricAvailable();
+    const bio = loadBiometricRecord();
+    const currentEmail = session && session.user && session.user.email;
+    const isEnabledForMe = Boolean(bio && currentEmail && bio.email === currentEmail);
+
+    if (!supported) {
+      el.toggleBiometricSwitch.checked = false;
+      el.toggleBiometricSwitch.disabled = true;
+      el.bioSettingStatus.textContent = 'Thiết bị chưa hỗ trợ';
+      el.bioSettingStatus.className = 'bio-setting-status';
+      el.bioSettingNote.textContent = 'Tính năng Vân tay / Khuôn mặt cần mở bằng đường link HTTPS (Vercel) trên điện thoại/máy tính có Face ID, Touch ID hoặc cảm biến vân tay.';
+      return;
+    }
+
+    if (session && session.offline) {
+      el.toggleBiometricSwitch.checked = false;
+      el.toggleBiometricSwitch.disabled = true;
+      el.bioSettingStatus.textContent = 'Cần đăng nhập Google Sheets';
+      el.bioSettingStatus.className = 'bio-setting-status';
+      return;
+    }
+
+    el.toggleBiometricSwitch.disabled = false;
+    el.toggleBiometricSwitch.checked = isEnabledForMe;
+    el.bioSettingStatus.textContent = isEnabledForMe ? `Đang bật (${currentEmail})` : 'Đang tắt';
+    el.bioSettingStatus.className = isEnabledForMe ? 'bio-setting-status active' : 'bio-setting-status';
+    el.bioSettingNote.textContent = 'Khi bật, lần sau mở app hoặc đăng xuất bạn chỉ cần quét Vân tay / Khuôn mặt để vào thẳng mà không cần đăng nhập lại.';
+  }
+
+  function closeBioModal() {
+    el.bioModal.classList.add('hidden');
+  }
+
+  async function handleToggleBiometric() {
+    const wantEnable = el.toggleBiometricSwitch.checked;
+    if (!wantEnable) {
+      saveBiometricRecord(null);
+      el.bioSettingStatus.textContent = 'Đang tắt';
+      el.bioSettingStatus.className = 'bio-setting-status';
+      showToast('Đã tắt đăng nhập bằng Vân tay / Khuôn mặt.', 'success');
+      return;
+    }
+
+    if (!session || !session.user || !session.token || session.offline) {
+      el.toggleBiometricSwitch.checked = false;
+      showToast('Vui lòng đăng nhập tài khoản trước khi bật sinh trắc học.', 'error');
+      return;
+    }
+
+    try {
+      const challenge = new Uint8Array(32);
+      crypto.getRandomValues(challenge);
+      const userIdBytes = new TextEncoder().encode(session.user.email).slice(0, 64);
+
+      const cred = await navigator.credentials.create({
+        publicKey: {
+          challenge,
+          rp: { name: 'Sổ Quỹ Cá Nhân', id: location.hostname },
+          user: {
+            id: userIdBytes,
+            name: session.user.email,
+            displayName: session.user.fullName || session.user.email,
+          },
+          pubKeyCredParams: [
+            { alg: -7, type: 'public-key' },
+            { alg: -257, type: 'public-key' },
+          ],
+          authenticatorSelection: {
+            authenticatorAttachment: 'platform',
+            userVerification: 'required',
+          },
+          timeout: 60000,
+        },
+      });
+
+      if (!cred || !cred.rawId) {
+        throw new Error('Không tạo được khóa sinh trắc học');
+      }
+
+      saveBiometricRecord({
+        credentialIdB64: bytesToBase64(cred.rawId),
+        email: session.user.email,
+        token: session.token,
+        user: session.user,
+      });
+
+      el.bioSettingStatus.textContent = `Đang bật (${session.user.email})`;
+      el.bioSettingStatus.className = 'bio-setting-status active';
+      showToast('Đã bật đăng nhập bằng Vân tay / Khuôn mặt!', 'success');
+    } catch (err) {
+      el.toggleBiometricSwitch.checked = false;
+      el.bioSettingStatus.textContent = 'Đang tắt';
+      el.bioSettingStatus.className = 'bio-setting-status';
+      showToast('Chưa xác thực được Vân tay / Khuôn mặt. Vui lòng thử lại.', 'error');
+    }
+  }
+
+  async function handleBiometricLogin() {
+    hideError(el.loginError);
+    el.loginSuccess.classList.add('hidden');
+    const bio = loadBiometricRecord();
+    if (!bio || !bio.credentialIdB64 || !bio.token) {
+      showError(el.loginError, 'Chưa thiết lập Vân tay / Khuôn mặt trên thiết bị này.');
+      return;
+    }
+
+    try {
+      const challenge = new Uint8Array(32);
+      crypto.getRandomValues(challenge);
+
+      const assertion = await navigator.credentials.get({
+        publicKey: {
+          challenge,
+          rpId: location.hostname,
+          allowCredentials: [
+            { id: base64ToBytes(bio.credentialIdB64), type: 'public-key' },
+          ],
+          userVerification: 'required',
+          timeout: 60000,
+        },
+      });
+
+      if (!assertion) {
+        throw new Error('Xác thực sinh trắc học thất bại');
+      }
+
+      saveSession({ token: bio.token, user: bio.user, offline: false });
+      showLoading('Đang đăng nhập bằng sinh trắc học...');
+      const ok = await pullFromSheets({ silent: false });
+      hideLoading();
+      if (ok) {
+        showAppScreen();
+        showToast(`Xin chào ${bio.user.email}!`, 'success');
+      } else {
+        // Nếu phiên hết hạn hoặc bị Admin xóa user -> xóa luôn sinh trắc học cũ
+        saveBiometricRecord(null);
+        refreshBiometricLoginButton();
+      }
+    } catch {
+      hideLoading();
+      showError(el.loginError, 'Xác thực Vân tay / Khuôn mặt đã bị hủy hoặc không khớp.');
     }
   }
 
@@ -402,6 +621,7 @@
     el.loginSheetsDetails.classList.add('hidden');
     setLoginStep('email');
     initGoogleSignInButton();
+    refreshBiometricLoginButton();
   }
 
   function showAppScreen() {
@@ -560,7 +780,10 @@
   }
 
   async function handleLogout() {
-    if (sheetsUrl && session && session.token && !session.offline) {
+    const bio = loadBiometricRecord();
+    const keepForBiometric = Boolean(bio && session && session.user && bio.email === session.user.email && !session.offline);
+
+    if (sheetsUrl && session && session.token && !session.offline && !keepForBiometric) {
       showLoading('Đang đăng xuất...');
       try {
         await apiPost({ action: 'logout', token: session.token });
@@ -572,7 +795,7 @@
     }
     saveSession(null);
     showLoginScreen();
-    showToast('Đã đăng xuất.', 'success');
+    showToast(keepForBiometric ? 'Đã khóa ứng dụng — chạm Vân tay / Khuôn mặt để mở lại.' : 'Đã đăng xuất.', 'success');
   }
 
   function saveSheetsUrl(url) {
@@ -617,6 +840,7 @@
       const json = await res.json();
       if (json && json.unauthorized) {
         saveSession(null);
+        saveBiometricRecord(null);
         showLoginScreen();
         showToast('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.', 'error');
         return false;
@@ -655,6 +879,7 @@
       const json = await apiPost({ ...payload, token: session.token });
       if (json && json.unauthorized) {
         saveSession(null);
+        saveBiometricRecord(null);
         showLoginScreen();
         showToast('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.', 'error');
         return false;
@@ -1746,6 +1971,13 @@
 
     el.btnSeedDemo.addEventListener('click', seedDemoData);
     el.btnLogout.addEventListener('click', handleLogout);
+    el.btnOpenBioModal.addEventListener('click', openBioModal);
+    el.btnCloseBioModal.addEventListener('click', closeBioModal);
+    el.toggleBiometricSwitch.addEventListener('change', handleToggleBiometric);
+    el.btnBiometricLogin.addEventListener('click', handleBiometricLogin);
+    el.bioModal.addEventListener('click', (e) => {
+      if (e.target === el.bioModal) closeBioModal();
+    });
     el.btnOpenDataModal.addEventListener('click', openDataModal);
     el.btnOpenDataInline.addEventListener('click', openDataModal);
     el.btnCloseDataModal.addEventListener('click', closeDataModal);

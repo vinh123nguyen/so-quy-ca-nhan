@@ -41,8 +41,31 @@
       </div>
 
       <form class="login-form" id="loginForm" novalidate>
-        <!-- Step 1: Sign in with Google OR Enter Gmail -->
+        <!-- Step 1: Sign in with Google OR Biometric OR Enter Gmail -->
         <div id="loginStepEmail">
+          <div class="biometric-login-wrap hidden" id="biometricLoginWrap">
+            <button type="button" class="btn-biometric-login" id="btnBiometricLogin">
+              <span class="bio-icon-circle" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M2 12C2 6.5 6.5 2 12 2a10 10 0 0 1 8 4"/>
+                  <path d="M5 19.5C5.5 18 6 15 6 12c0-.7.12-1.37.34-2"/>
+                  <path d="M17.29 21.02c.12-.6.43-2.3.5-3.02"/>
+                  <path d="M12 10a2 2 0 0 0-2 2c0 1.02-.1 2.51-.26 4"/>
+                  <path d="M8.65 22c.21-.66.45-1.32.57-2"/>
+                  <path d="M14 13.12c0 2.38 0 6.38-1 8.88"/>
+                  <path d="M2 16h.01"/>
+                  <path d="M21.8 16c.2-2 .131-5.354 0-6"/>
+                  <path d="M9 6.8a6 6 0 0 1 9 5.2c0 .47 0 1.17-.02 2"/>
+                </svg>
+              </span>
+              <span class="bio-btn-text">
+                <strong>Vân tay / Khuôn mặt</strong>
+                <small id="biometricAccountHint"></small>
+              </span>
+            </button>
+            <div class="login-divider"><span>hoặc đăng nhập cách khác</span></div>
+          </div>
+
           <div class="google-signin-wrap hidden" id="googleSignInWrap">
             <div id="googleSignInBtn"></div>
             <div class="login-divider"><span>hoặc nhập Gmail nhận OTP</span></div>
@@ -191,6 +214,17 @@
         </div>
         </div>
         <div class="header-actions">
+          <button type="button" class="icon-btn" id="btnOpenBioModal" title="Cài đặt Vân tay / Khuôn mặt" aria-label="Cài đặt Vân tay và Khuôn mặt">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M2 12C2 6.5 6.5 2 12 2a10 10 0 0 1 8 4"/>
+              <path d="M5 19.5C5.5 18 6 15 6 12c0-.7.12-1.37.34-2"/>
+              <path d="M17.29 21.02c.12-.6.43-2.3.5-3.02"/>
+              <path d="M12 10a2 2 0 0 0-2 2c0 1.02-.1 2.51-.26 4"/>
+              <path d="M8.65 22c.21-.66.45-1.32.57-2"/>
+              <path d="M14 13.12c0 2.38 0 6.38-1 8.88"/>
+              <path d="M9 6.8a6 6 0 0 1 9 5.2c0 .47 0 1.17-.02 2"/>
+            </svg>
+          </button>
           <button type="button" class="icon-btn hidden" id="btnOpenUsers" data-nav="users" title="Quản lý User &amp; Phân quyền" aria-label="Quản lý User và Phân quyền">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/>
@@ -721,6 +755,39 @@
           </label>
         </div>
       </div>
+    </div>
+  </div>
+
+  <!-- Biometric Settings Modal (Fingerprint / Face ID) -->
+  <div class="modal-backdrop hidden" id="bioModal" role="dialog" aria-modal="true" aria-labelledby="bioModalTitle">
+    <div class="modal-card modal-data">
+      <div class="modal-data-header">
+        <div>
+          <h3 class="modal-title" id="bioModalTitle">Vân tay &amp; Khuôn mặt</h3>
+          <p class="modal-note-left">Mở khóa nhanh bằng Face ID / Touch ID / Vân tay trên thiết bị này.</p>
+        </div>
+        <button type="button" class="modal-close-btn" id="btnCloseBioModal" aria-label="Đóng">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="6" x2="6" y2="18"/>
+            <line x1="6" y1="6" x2="18" y2="18"/>
+          </svg>
+        </button>
+      </div>
+
+      <div class="bio-setting-card">
+        <div class="bio-setting-info">
+          <span class="bio-setting-title">Đăng nhập bằng Vân tay / Khuôn mặt</span>
+          <span class="bio-setting-status" id="bioSettingStatus">Đang tắt</span>
+        </div>
+        <label class="vcb-switch">
+          <input type="checkbox" id="toggleBiometricSwitch" />
+          <span class="vcb-slider"></span>
+        </label>
+      </div>
+
+      <p class="bio-setting-note" id="bioSettingNote">
+        Khi bật, lần sau mở app hoặc đăng xuất bạn chỉ cần quét Vân tay / Khuôn mặt để vào thẳng mà không cần đăng nhập lại.
+      </p>
     </div>
   </div>
 

@@ -55,7 +55,7 @@ body {
   overflow-x: hidden;
 }
 
-@media (min-width: 480px) {
+@media (min-width: 480px) and (max-width: 899px) {
   body {
     padding: 18px 0;
   }
@@ -1234,7 +1234,7 @@ body {
   box-shadow: 0 -6px 20px rgba(0, 48, 24, 0.06);
 }
 
-@media (min-width: 480px) {
+@media (min-width: 480px) and (max-width: 899px) {
   .bottom-nav {
     position: sticky;
     left: auto;
@@ -1735,6 +1735,165 @@ body {
   margin-bottom: 14px;
 }
 
+/* ==================== BIOMETRIC LOGIN & SETTINGS ==================== */
+.biometric-login-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-bottom: 14px;
+}
+
+.btn-biometric-login {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 14px;
+  border-radius: 14px;
+  border: 1.5px solid rgba(0, 104, 55, 0.25);
+  background: linear-gradient(135deg, #f1faf4 0%, #e4f5ea 100%);
+  color: var(--vcb-text);
+  font-family: inherit;
+  cursor: pointer;
+  text-align: left;
+  transition: transform 0.12s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.btn-biometric-login:hover {
+  border-color: var(--vcb-primary);
+  box-shadow: 0 6px 16px rgba(0, 104, 55, 0.14);
+}
+
+.btn-biometric-login:active {
+  transform: scale(0.98);
+}
+
+.bio-icon-circle {
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, var(--vcb-primary), var(--vcb-lime));
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.bio-icon-circle svg {
+  width: 23px;
+  height: 23px;
+}
+
+.bio-btn-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.bio-btn-text strong {
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--vcb-primary);
+}
+
+.bio-btn-text small {
+  font-size: 11.5px;
+  color: var(--vcb-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bio-setting-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px;
+  border-radius: 14px;
+  background: #f3faf6;
+  border: 1px solid rgba(0, 104, 55, 0.16);
+  margin-bottom: 12px;
+}
+
+.bio-setting-info {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.bio-setting-title {
+  font-size: 13.5px;
+  font-weight: 800;
+  color: var(--vcb-text);
+}
+
+.bio-setting-status {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--vcb-text-muted);
+}
+
+.bio-setting-status.active {
+  color: var(--vcb-primary);
+}
+
+.bio-setting-note {
+  font-size: 12px;
+  color: var(--vcb-text-muted);
+  line-height: 1.45;
+}
+
+.vcb-switch {
+  position: relative;
+  display: inline-block;
+  width: 48px;
+  height: 28px;
+  flex-shrink: 0;
+}
+
+.vcb-switch input {
+  opacity: 0;
+  width: 0;
+  height: 0;
+}
+
+.vcb-slider {
+  position: absolute;
+  inset: 0;
+  cursor: pointer;
+  background: #cfd9d3;
+  border-radius: 999px;
+  transition: background 0.2s ease;
+}
+
+.vcb-slider::before {
+  content: '';
+  position: absolute;
+  width: 22px;
+  height: 22px;
+  left: 3px;
+  bottom: 3px;
+  background: #ffffff;
+  border-radius: 50%;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.18);
+  transition: transform 0.2s ease;
+}
+
+.vcb-switch input:checked + .vcb-slider {
+  background: var(--vcb-primary);
+}
+
+.vcb-switch input:checked + .vcb-slider::before {
+  transform: translateX(20px);
+}
+
+.vcb-switch input:disabled + .vcb-slider {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 #googleSignInBtn {
   width: 100%;
   display: flex;
@@ -1782,7 +1941,7 @@ body {
   margin-top: 4px;
 }
 
-@media (min-width: 480px) {
+@media (min-width: 480px) and (max-width: 899px) {
   .login-shell {
     min-height: calc(100vh - 36px);
     border-radius: 28px;
@@ -2441,5 +2600,199 @@ body {
   .form-input,
   .filter-select {
     font-size: 16px;
+  }
+}
+
+/* ==================== PC / DESKTOP RESPONSIVE VIEW (>= 900px) ==================== */
+@media (min-width: 900px) {
+  body {
+    padding: 0;
+    background: var(--vcb-bg);
+    display: block;
+  }
+
+  /* Login on PC: Full-screen gradient with centered banking card */
+  .login-shell {
+    max-width: none;
+    width: 100%;
+    min-height: 100vh;
+    border-radius: 0;
+    box-shadow: none;
+    padding: 40px 24px;
+  }
+
+  .login-card-wrap {
+    max-width: 440px;
+    margin: 0 auto;
+  }
+
+  .login-settings-btn {
+    top: 24px;
+    left: 24px;
+    width: 44px;
+    height: 44px;
+  }
+
+  /* App Shell on PC: Top Header + Left Sidebar + Wide Content */
+  .app-shell {
+    max-width: none;
+    width: 100%;
+    min-height: 100vh;
+    border-radius: 0;
+    box-shadow: none;
+    display: grid;
+    grid-template-columns: 240px minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+    grid-template-areas:
+      'header header'
+      'sidebar main';
+  }
+
+  .vcb-header {
+    grid-area: header;
+    padding: 16px 32px;
+  }
+
+  .brand-name {
+    font-size: 19px;
+  }
+
+  .bottom-nav {
+    grid-area: sidebar;
+    position: sticky;
+    top: 0;
+    left: auto;
+    transform: none;
+    max-width: none;
+    width: 240px;
+    height: calc(100vh - 72px);
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+    padding: 20px 14px;
+    border-top: none;
+    border-right: 1px solid var(--vcb-border);
+    box-shadow: none;
+    background: #ffffff;
+  }
+
+  .bottom-nav.viewer-mode {
+    display: flex;
+  }
+
+  .nav-item {
+    flex-direction: row;
+    justify-content: flex-start;
+    gap: 12px;
+    padding: 12px 14px;
+    border-radius: 12px;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--vcb-text-muted);
+    transition: background 0.15s ease, color 0.15s ease;
+  }
+
+  .nav-item:hover {
+    background: #f3f8f5;
+    color: var(--vcb-primary);
+  }
+
+  .nav-item svg {
+    width: 20px;
+    height: 20px;
+    flex-shrink: 0;
+  }
+
+  .nav-item.active {
+    background: var(--vcb-lime-soft);
+    color: var(--vcb-primary);
+    font-weight: 800;
+  }
+
+  .nav-item.active svg {
+    background: transparent;
+    padding: 0;
+    width: 20px;
+    height: 20px;
+    margin: 0;
+  }
+
+  .app-main {
+    grid-area: main;
+    margin-top: 0;
+    padding: 28px 36px 48px;
+    max-width: 1120px;
+    width: 100%;
+    margin-left: auto;
+    margin-right: auto;
+  }
+
+  /* Home Screen on PC: 2-column dashboard */
+  #screen-home.active {
+    display: grid;
+    grid-template-columns: 1.15fr 0.85fr;
+    gap: 20px;
+    align-items: start;
+  }
+
+  #screen-home .balance-card {
+    grid-column: 1 / -1;
+    padding: 24px 28px;
+    margin-bottom: 0;
+  }
+
+  #screen-home .balance-amount {
+    font-size: 38px;
+  }
+
+  #screen-home .section-card {
+    margin-bottom: 0;
+    padding: 20px 22px;
+  }
+
+  /* Deposit & Withdraw Forms on PC: Clean centered card */
+  #screen-deposit .page-banner,
+  #screen-deposit .perm-lock-banner,
+  #screen-deposit .card-form,
+  #screen-withdraw .page-banner,
+  #screen-withdraw .perm-lock-banner,
+  #screen-withdraw .card-form {
+    max-width: 600px;
+    margin-left: auto;
+    margin-right: auto;
+  }
+
+  #screen-deposit .card-form,
+  #screen-withdraw .card-form {
+    padding: 26px 28px;
+  }
+
+  /* History Screens on PC: Spacious centered timeline */
+  #screen-deposit-history .summary-strip,
+  #screen-deposit-history .filter-bar,
+  #screen-deposit-history .monthly-timeline,
+  #screen-withdraw-history .summary-strip,
+  #screen-withdraw-history .filter-bar,
+  #screen-withdraw-history .monthly-timeline {
+    max-width: 860px;
+    margin-left: auto;
+    margin-right: auto;
+  }
+
+  /* Admin Users Screen on PC: 2-column user cards grid */
+  #screen-users .users-list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+    align-items: start;
+  }
+
+  #screen-users .owner-settings-card {
+    max-width: 640px;
+  }
+
+  .toast {
+    bottom: 28px;
   }
 }
