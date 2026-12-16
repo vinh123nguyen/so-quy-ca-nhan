@@ -10,7 +10,7 @@
 
 const DEFAULT_OWNER_EMAIL = 'quangvinh24689@gmail.com';
 const TX_SHEET_NAME = 'Transactions';
-const TX_HEADERS = ['id', 'type', 'date', 'amount', 'currency', 'createdAt'];
+const TX_HEADERS = ['id', 'type', 'date', 'amount', 'currency', 'createdAt', 'reason'];
 
 const USER_SHEET_NAME = 'Users';
 const USER_HEADERS = [
@@ -66,6 +66,9 @@ function getOrCreateTxSheet() {
   if (sheet.getLastRow() === 0) {
     sheet.appendRow(TX_HEADERS);
     sheet.getRange(1, 1, 1, TX_HEADERS.length).setFontWeight('bold');
+  } else if (sheet.getLastColumn() < TX_HEADERS.length) {
+    // Tự động thêm cột reason vào sheet Transactions cũ
+    sheet.getRange(1, 7).setValue('reason').setFontWeight('bold');
   }
   return sheet;
 }
@@ -422,11 +425,12 @@ function readAllTransactions() {
     const amount = Number(row[3]);
     const currency = String(row[4] || 'VND').trim().toUpperCase();
     const createdAt = Number(row[5]) || Date.now();
+    const reason = String(row[6] || '').trim();
 
     if (!id || (type !== 'deposit' && type !== 'withdraw') || !date || !isFinite(amount) || amount <= 0) {
       continue;
     }
-    data.push({ id, type, date, amount, currency, createdAt });
+    data.push({ id, type, date, amount, currency, createdAt, reason });
   }
   return data;
 }
@@ -932,6 +936,7 @@ function doPost(e) {
         Number(tx.amount),
         String(tx.currency || 'VND').toUpperCase(),
         Number(tx.createdAt) || Date.now(),
+        String(tx.reason || '').trim(),
       ]);
       return jsonOutput({ ok: true, action: 'add', id: tx.id });
     }
@@ -974,6 +979,7 @@ function doPost(e) {
           Number(tx.amount),
           String(tx.currency || 'VND').toUpperCase(),
           Number(tx.createdAt) || Date.now(),
+          String(tx.reason || '').trim(),
         ];
       });
       if (rows.length > 0) {

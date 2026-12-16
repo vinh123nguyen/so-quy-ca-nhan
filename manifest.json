@@ -1,0 +1,18 @@
+{
+  "name": "Sổ Quỹ Cá Nhân",
+  "short_name": "Sổ Quỹ",
+  "description": "Quản lý thu chi, gửi rút tiết kiệm và báo cáo tài chính cá nhân",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#004d28",
+  "theme_color": "#006837",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

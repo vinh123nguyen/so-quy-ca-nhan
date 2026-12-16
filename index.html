@@ -5,6 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Sổ Quỹ - Quản lý Quỹ &amp; Tiết kiệm</title>
   <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <link rel="apple-touch-icon" href="favicon.svg" />
+  <link rel="manifest" href="manifest.json" />
+  <meta name="theme-color" content="#006837" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Sổ Quỹ" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
@@ -309,6 +315,21 @@
           </div>
         </div>
 
+        <!-- Saving Goal Progress Card (shown when goal > 0) -->
+        <div class="section-card goal-card hidden" id="homeGoalCard">
+          <div class="section-header" style="margin-bottom:8px;">
+            <h2 class="section-title" id="homeGoalTitle">Mục tiêu tiết kiệm</h2>
+            <span class="goal-pct-pill" id="homeGoalPct">0%</span>
+          </div>
+          <div class="goal-progress-track">
+            <div class="goal-progress-fill" id="homeGoalFill" style="width:0%"></div>
+          </div>
+          <div class="goal-meta-row">
+            <span id="homeGoalCurrent">0 VND</span>
+            <span id="homeGoalTarget">Mục tiêu: 0 VND</span>
+          </div>
+        </div>
+
         <!-- Quick Actions (VCB Style Grid) -->
         <div class="section-card">
           <div class="section-header">
@@ -527,6 +548,19 @@
             <div class="quick-amounts" id="withdrawQuickAmounts"></div>
           </div>
 
+          <div class="form-group">
+            <label for="withdrawReason" class="form-label">Lý do rút</label>
+            <input
+              type="text"
+              id="withdrawReason"
+              class="form-input"
+              placeholder="vd: Chi tiêu cá nhân, Đóng tiền nhà, Mua sắm..."
+              maxlength="160"
+              autocomplete="off"
+            />
+          </div>
+
+          <div class="form-warning hidden" id="withdrawLimitWarning"></div>
           <div class="form-error hidden" id="withdrawError"></div>
 
           <button type="submit" class="btn-primary btn-withdraw">
@@ -549,6 +583,18 @@
           <div class="summary-totals" id="depositHistoryGrandTotal">0 VND</div>
         </div>
 
+        <div class="search-bar-row">
+          <input type="search" id="depositSearchInput" class="form-input search-input" placeholder="Tìm theo ngày, số tiền, loại tiền..." autocomplete="off" />
+          <button type="button" class="btn-print-statement" id="btnPrintDepositStatement" title="Xuất Sao kê PDF">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="6 9 6 2 18 2 18 9"/>
+              <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/>
+              <rect x="6" y="14" width="12" height="8"/>
+            </svg>
+            <span>Sao kê PDF</span>
+          </button>
+        </div>
+
         <div class="filter-bar">
           <select id="depositFilterMonth" class="filter-select" aria-label="Lọc theo tháng">
             <option value="ALL">Tất cả các tháng</option>
@@ -569,6 +615,18 @@
             <span class="summary-badge" id="withdrawHistoryCount">0 giao dịch</span>
           </div>
           <div class="summary-totals" id="withdrawHistoryGrandTotal">0 VND</div>
+        </div>
+
+        <div class="search-bar-row">
+          <input type="search" id="withdrawSearchInput" class="form-input search-input" placeholder="Tìm theo lý do rút, ngày, số tiền..." autocomplete="off" />
+          <button type="button" class="btn-print-statement" id="btnPrintWithdrawStatement" title="Xuất Sao kê PDF">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="6 9 6 2 18 2 18 9"/>
+              <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/>
+              <rect x="6" y="14" width="12" height="8"/>
+            </svg>
+            <span>Sao kê PDF</span>
+          </button>
         </div>
 
         <div class="filter-bar">
@@ -678,6 +736,55 @@
             </div>
             <p class="bio-setting-note">
               Tính năng đăng nhập nhanh bằng <strong>Face ID / Vân tay</strong> chỉ hiển thị khi mở ứng dụng trên điện thoại (iOS / Android).
+            </p>
+          </div>
+
+          <!-- 1B. Saving Goal & Monthly Withdraw Limit + PWA Install -->
+          <div class="section-card">
+            <div class="section-header">
+              <h2 class="section-title">Mục tiêu &amp; Hạn mức rút</h2>
+            </div>
+            <div class="form-group" style="margin-bottom:10px;">
+              <label for="goalNameInput" class="form-label">Tên mục tiêu tiết kiệm</label>
+              <input type="text" id="goalNameInput" class="form-input" placeholder="vd: Quỹ dự phòng, Mua xe, Du lịch..." maxlength="60" />
+            </div>
+            <div class="form-group" style="margin-bottom:10px;">
+              <label for="goalAmountInput" class="form-label">Số tiền mục tiêu (VND)</label>
+              <input type="text" inputmode="numeric" id="goalAmountInput" class="form-input" placeholder="vd: 100.000.000 (để trống nếu tắt)" autocomplete="off" />
+            </div>
+            <div class="form-group" style="margin-bottom:12px;">
+              <label for="monthlyLimitInput" class="form-label">Cảnh báo hạn mức rút / tháng (VND)</label>
+              <input type="text" inputmode="numeric" id="monthlyLimitInput" class="form-input" placeholder="vd: 10.000.000 (để trống nếu không giới hạn)" autocomplete="off" />
+            </div>
+            <button type="button" class="btn-sheets-primary" style="width:100%;height:42px;font-size:13.5px;" id="btnSaveGoals">
+              Lưu mục tiêu &amp; hạn mức
+            </button>
+          </div>
+
+          <!-- 1C. Install App (PWA) & Full Statement PDF -->
+          <div class="section-card">
+            <div class="section-header">
+              <h2 class="section-title">Tiện ích ứng dụng</h2>
+            </div>
+            <div class="data-btn-grid">
+              <button type="button" class="data-action-btn data-excel" id="btnInstallPwa">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="5" y="2" width="14" height="20" rx="2" ry="2"/>
+                  <line x1="12" y1="18" x2="12.01" y2="18"/>
+                </svg>
+                <span>Cài ra MH chính</span>
+              </button>
+              <button type="button" class="data-action-btn data-txt" id="btnPrintFullStatement">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="6 9 6 2 18 2 18 9"/>
+                  <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/>
+                  <rect x="6" y="14" width="12" height="8"/>
+                </svg>
+                <span>In Sao kê tổng PDF</span>
+              </button>
+            </div>
+            <p class="bio-setting-note" id="pwaInstallHint" style="margin-top:10px;">
+              Cài thành App toàn màn hình không có thanh địa chỉ trình duyệt (iPhone: bấm nút Chia sẻ → Thêm vào MH chính).
             </p>
           </div>
 

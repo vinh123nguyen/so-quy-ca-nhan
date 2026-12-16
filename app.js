@@ -6,6 +6,7 @@
   const GOOGLE_CLIENT_ID_KEY = 'vcb_digibank_google_client_id_v1';
   const SESSION_KEY = 'vcb_digibank_session_v1';
   const BIO_STORAGE_KEY = 'vcb_digibank_biometric_v1';
+  const GOALS_STORAGE_KEY = 'vcb_digibank_goals_v1';
   const DEFAULT_SHEETS_URL = 'https://script.google.com/macros/s/AKfycbxgyrrIY1afz3zBgbK1Ue7rc4hIB6IVo-DQTm6aDy9nAwYFt0BD7RBCJLGz3QWHM7nGjA/exec';
   const DEFAULT_GOOGLE_CLIENT_ID = '1085692691129-g9o80h2162es5f955pjbht2mkldrl01l.apps.googleusercontent.com';
   const SUPPORTED_CURRENCIES = ['VND', 'USD', 'EUR', 'JPY', 'GBP'];
@@ -21,6 +22,8 @@
 
   // App State
   let transactions = loadTransactions();
+  let goalsConfig = loadGoalsConfig();
+  let deferredPwaPrompt = null;
   let sheetsUrl = loadSheetsUrl();
   let googleClientId = loadGoogleClientId();
   let session = loadSession(); // { token, user: { email, fullName, canView, canAdd, canDelete, isAdmin }, offline?: boolean }
@@ -107,6 +110,12 @@
     otherCurrenciesBar: document.getElementById('otherCurrenciesBar'),
     homeTotalDeposit: document.getElementById('homeTotalDeposit'),
     homeTotalWithdraw: document.getElementById('homeTotalWithdraw'),
+    homeGoalCard: document.getElementById('homeGoalCard'),
+    homeGoalTitle: document.getElementById('homeGoalTitle'),
+    homeGoalPct: document.getElementById('homeGoalPct'),
+    homeGoalFill: document.getElementById('homeGoalFill'),
+    homeGoalCurrent: document.getElementById('homeGoalCurrent'),
+    homeGoalTarget: document.getElementById('homeGoalTarget'),
     recentCount: document.getElementById('recentCount'),
     recentTransactionsList: document.getElementById('recentTransactionsList'),
     report6mCurrency: document.getElementById('report6mCurrency'),
@@ -136,11 +145,15 @@
     withdrawCurrency: document.getElementById('withdrawCurrency'),
     withdrawCurrencyChips: document.getElementById('withdrawCurrencyChips'),
     withdrawAmount: document.getElementById('withdrawAmount'),
+    withdrawReason: document.getElementById('withdrawReason'),
     withdrawAmountSuffix: document.getElementById('withdrawAmountSuffix'),
     withdrawQuickAmounts: document.getElementById('withdrawQuickAmounts'),
+    withdrawLimitWarning: document.getElementById('withdrawLimitWarning'),
     withdrawError: document.getElementById('withdrawError'),
 
     // Deposit History
+    depositSearchInput: document.getElementById('depositSearchInput'),
+    btnPrintDepositStatement: document.getElementById('btnPrintDepositStatement'),
     depositHistoryCount: document.getElementById('depositHistoryCount'),
     depositHistoryGrandTotal: document.getElementById('depositHistoryGrandTotal'),
     depositFilterMonth: document.getElementById('depositFilterMonth'),
@@ -148,6 +161,8 @@
     depositHistoryContainer: document.getElementById('depositHistoryContainer'),
 
     // Withdraw History
+    withdrawSearchInput: document.getElementById('withdrawSearchInput'),
+    btnPrintWithdrawStatement: document.getElementById('btnPrintWithdrawStatement'),
     withdrawHistoryCount: document.getElementById('withdrawHistoryCount'),
     withdrawHistoryGrandTotal: document.getElementById('withdrawHistoryGrandTotal'),
     withdrawFilterMonth: document.getElementById('withdrawFilterMonth'),
@@ -178,6 +193,13 @@
     bioFingerprintStatus: document.getElementById('bioFingerprintStatus'),
     bioFaceStatus: document.getElementById('bioFaceStatus'),
     bioSettingNote: document.getElementById('bioSettingNote'),
+    goalNameInput: document.getElementById('goalNameInput'),
+    goalAmountInput: document.getElementById('goalAmountInput'),
+    monthlyLimitInput: document.getElementById('monthlyLimitInput'),
+    btnSaveGoals: document.getElementById('btnSaveGoals'),
+    btnInstallPwa: document.getElementById('btnInstallPwa'),
+    btnPrintFullStatement: document.getElementById('btnPrintFullStatement'),
+    pwaInstallHint: document.getElementById('pwaInstallHint'),
     toast: document.getElementById('toast'),
   };
 
@@ -195,6 +217,26 @@
 
   function saveTransactions() {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(transactions));
+  }
+
+  function loadGoalsConfig() {
+    try {
+      const raw = localStorage.getItem(GOALS_STORAGE_KEY);
+      if (!raw) return { goalName: '', goalAmount: 0, monthlyWithdrawLimit: 0 };
+      const parsed = JSON.parse(raw);
+      return {
+        goalName: String(parsed.goalName || ''),
+        goalAmount: Number(parsed.goalAmount) || 0,
+        monthlyWithdrawLimit: Number(parsed.monthlyWithdrawLimit) || 0,
+      };
+    } catch {
+      return { goalName: '', goalAmount: 0, monthlyWithdrawLimit: 0 };
+    }
+  }
+
+  function saveGoalsConfig(nextCfg) {
+    goalsConfig = nextCfg;
+    localStorage.setItem(GOALS_STORAGE_KEY, JSON.stringify(goalsConfig));
   }
 
   function loadSheetsUrl() {
@@ -402,6 +444,10 @@
   async function renderSettingsScreen() {
     el.sheetsUrlInput.value = sheetsUrl;
     updateSheetsStatusUI();
+
+    el.goalNameInput.value = goalsConfig.goalName || '';
+    el.goalAmountInput.value = goalsConfig.goalAmount > 0 ? formatNumber(goalsConfig.goalAmount, 'VND') : '';
+    el.monthlyLimitInput.value = goalsConfig.monthlyWithdrawLimit > 0 ? formatNumber(goalsConfig.monthlyWithdrawLimit, 'VND') : '';
 
     const isOwnerUser = Boolean(session && session.user && session.user.isOwner && !session.offline);
     el.ownerSettingsCard.classList.toggle('hidden', !isOwnerUser);
@@ -1089,6 +1135,14 @@
     return `${y}-${m}-${d}`;
   }
 
+  function escapeHtml(str) {
+    return String(str || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
   function formatDisplayDate(isoDate) {
     if (!isoDate || !isoDate.includes('-')) return isoDate || '';
     const [y, m, d] = isoDate.split('-');
@@ -1290,6 +1344,9 @@
       el.otherCurrenciesBar.innerHTML = '';
     }
 
+    // Render Saving Goal card (VND)
+    renderHomeGoalCard(perms, totalsMap);
+
     // Render 3 independent permission-gated report charts
     renderHomeReports(perms, selectedHomeCurrency);
 
@@ -1343,6 +1400,9 @@
         const iconSvg = isDeposit
           ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg>'
           : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="m19 12-7 7-7-7"/></svg>';
+        const reasonHtml = (!isDeposit && tx.reason)
+          ? `<span class="tx-reason">Lý do: ${escapeHtml(tx.reason)}</span>`
+          : '';
         return `
           <div class="tx-row">
             <div class="tx-left">
@@ -1350,6 +1410,7 @@
               <div class="tx-meta">
                 <span class="tx-type">${label}</span>
                 <span class="tx-date">${formatDisplayDate(tx.date)}</span>
+                ${reasonHtml}
               </div>
             </div>
             <div class="tx-right ${tx.type}">${sign}${formatMoney(tx.amount, tx.currency)}</div>
@@ -1357,6 +1418,187 @@
         `;
       })
       .join('');
+  }
+
+  // ==================== SAVING GOAL, LIMIT WARNING, PWA & STATEMENT PDF ====================
+  function renderHomeGoalCard(perms, totalsMap) {
+    if (!goalsConfig.goalAmount || goalsConfig.goalAmount <= 0) {
+      el.homeGoalCard.classList.add('hidden');
+      return;
+    }
+    el.homeGoalCard.classList.remove('hidden');
+    el.homeGoalTitle.textContent = goalsConfig.goalName || 'Mục tiêu tiết kiệm';
+
+    if (!perms.viewHome || hideBalance) {
+      el.homeGoalPct.textContent = '***%';
+      el.homeGoalFill.style.width = '0%';
+      el.homeGoalCurrent.textContent = '********';
+      el.homeGoalTarget.textContent = 'Mục tiêu: ********';
+      return;
+    }
+
+    const vndBalance = Math.max(0, (totalsMap.VND && totalsMap.VND.balance) || 0);
+    const pct = Math.min(100, Math.round((vndBalance / goalsConfig.goalAmount) * 1000) / 10);
+    el.homeGoalPct.textContent = `${pct}%`;
+    el.homeGoalFill.style.width = `${pct}%`;
+    el.homeGoalCurrent.textContent = `Hiện có: ${formatMoney(vndBalance, 'VND')}`;
+    el.homeGoalTarget.textContent = `Mục tiêu: ${formatMoney(goalsConfig.goalAmount, 'VND')}`;
+  }
+
+  function getMonthlyWithdrawTotalVnd(isoDate) {
+    const ym = (isoDate || getTodayISO()).slice(0, 7);
+    let total = 0;
+    for (const tx of transactions) {
+      if (tx.type === 'withdraw' && (tx.currency || 'VND') === 'VND' && tx.date && tx.date.slice(0, 7) === ym) {
+        total += tx.amount;
+      }
+    }
+    return total;
+  }
+
+  function checkWithdrawLimitLive() {
+    const limit = Number(goalsConfig.monthlyWithdrawLimit) || 0;
+    const currency = el.withdrawCurrency.value || 'VND';
+    if (!limit || currency !== 'VND') {
+      el.withdrawLimitWarning.classList.add('hidden');
+      return { exceeded: false };
+    }
+    const amt = parseAmountInput(el.withdrawAmount.value, 'VND');
+    const used = getMonthlyWithdrawTotalVnd(el.withdrawDate.value);
+    const projected = used + (Number.isFinite(amt) && amt > 0 ? amt : 0);
+
+    if (projected > limit) {
+      el.withdrawLimitWarning.textContent = `Cảnh báo vượt hạn mức tháng (${formatMoney(limit, 'VND')}): Đã rút ${formatMoney(used, 'VND')}, sau giao dịch này sẽ là ${formatMoney(projected, 'VND')}.`;
+      el.withdrawLimitWarning.classList.remove('hidden');
+      return { exceeded: true, used, projected, limit };
+    }
+    el.withdrawLimitWarning.classList.add('hidden');
+    return { exceeded: false, used, projected, limit };
+  }
+
+  function handleSaveGoals() {
+    const goalName = (el.goalNameInput.value || '').trim();
+    const goalAmt = parseAmountInput(el.goalAmountInput.value, 'VND');
+    const limitAmt = parseAmountInput(el.monthlyLimitInput.value, 'VND');
+
+    saveGoalsConfig({
+      goalName,
+      goalAmount: Number.isFinite(goalAmt) && goalAmt > 0 ? goalAmt : 0,
+      monthlyWithdrawLimit: Number.isFinite(limitAmt) && limitAmt > 0 ? limitAmt : 0,
+    });
+
+    renderHome();
+    checkWithdrawLimitLive();
+    showToast('Đã lưu mục tiêu & hạn mức rút tháng!', 'success');
+  }
+
+  async function handleInstallPwa() {
+    if (deferredPwaPrompt) {
+      deferredPwaPrompt.prompt();
+      const choice = await deferredPwaPrompt.userChoice;
+      deferredPwaPrompt = null;
+      if (choice && choice.outcome === 'accepted') {
+        showToast('Đang cài ứng dụng Sổ Quỹ ra màn hình chính!', 'success');
+      }
+      return;
+    }
+    const dev = getBiometricDeviceInfo();
+    if (dev.isIOS) {
+      showToast('iPhone: Bấm nút Chia sẻ (↑) dưới Safari → chọn "Thêm vào MH chính".', 'success');
+    } else {
+      showToast('Mở menu trình duyệt (⋮) → chọn "Cài đặt ứng dụng" / "Thêm vào màn hình chính".', 'success');
+    }
+  }
+
+  function printBankStatement(scope) {
+    const perms = getUserPerms();
+    if (scope === 'deposit' && !perms.viewDepositHistory) {
+      showToast('Bạn chưa có quyền xem Lịch sử gửi tiền.', 'error');
+      return;
+    }
+    if (scope === 'withdraw' && !perms.viewWithdrawHistory) {
+      showToast('Bạn chưa có quyền xem Lịch sử rút tiền.', 'error');
+      return;
+    }
+    if (scope === 'all' && !perms.viewHome) {
+      showToast('Bạn chưa có quyền xem Sao kê tổng.', 'error');
+      return;
+    }
+
+    let list = sortTransactionsDesc(transactions);
+    let title = 'SAO KÊ TỔNG HỢP GIAO DỊCH';
+    let periodLabel = 'Tất cả thời gian';
+
+    if (scope === 'deposit') {
+      title = 'SAO KÊ TIỀN GỬI VÀO';
+      const m = el.depositFilterMonth.value;
+      const c = el.depositFilterCurrency.value;
+      if (m !== 'ALL') periodLabel = formatMonthLabel(m);
+      list = list.filter((tx) => tx.type === 'deposit'
+        && (m === 'ALL' || tx.date.slice(0, 7) === m)
+        && (c === 'ALL' || tx.currency === c));
+    } else if (scope === 'withdraw') {
+      title = 'SAO KÊ TIỀN RÚT RA';
+      const m = el.withdrawFilterMonth.value;
+      const c = el.withdrawFilterCurrency.value;
+      if (m !== 'ALL') periodLabel = formatMonthLabel(m);
+      list = list.filter((tx) => tx.type === 'withdraw'
+        && (m === 'ALL' || tx.date.slice(0, 7) === m)
+        && (c === 'ALL' || tx.currency === c));
+    }
+
+    const totals = computeTotalsByCurrency(list);
+    const summaryRows = Object.entries(totals).map(([cur, st]) => `
+      <tr>
+        <td><strong>${cur}</strong></td>
+        <td style="color:#006837;font-weight:700;">+${formatMoney(st.deposit, cur)}</td>
+        <td style="color:#c62828;font-weight:700;">−${formatMoney(st.withdraw, cur)}</td>
+        <td style="font-weight:800;">${formatMoney(st.balance, cur)}</td>
+      </tr>
+    `).join('') || '<tr><td colspan="4" style="text-align:center;color:#666;">Không có giao dịch</td></tr>';
+
+    const detailRows = list.map((tx, idx) => `
+      <tr>
+        <td>${idx + 1}</td>
+        <td>${formatDisplayDate(tx.date)}</td>
+        <td>${tx.type === 'deposit' ? 'Gửi vào' : 'Rút ra'}</td>
+        <td>${escapeHtml(tx.reason || '—')}</td>
+        <td style="text-align:right;font-weight:700;color:${tx.type === 'deposit' ? '#006837' : '#c62828'};">
+          ${tx.type === 'deposit' ? '+' : '−'}${formatNumber(tx.amount, tx.currency)} ${tx.currency}
+        </td>
+      </tr>
+    `).join('') || '<tr><td colspan="5" style="text-align:center;color:#666;">Không có dữ liệu</td></tr>';
+
+    const accountEmail = (session && session.user && session.user.email) || 'Cá nhân';
+    const printWin = window.open('', '_blank', 'width=860,height=720');
+    if (!printWin) {
+      showToast('Trình duyệt đang chặn popup in sao kê. Hãy cho phép popup rồi thử lại.', 'error');
+      return;
+    }
+
+    printWin.document.write(`<!DOCTYPE html><html lang="vi"><head><meta charset="UTF-8"><title>${title}</title>
+      <style>
+        body{font-family:'Segoe UI',Arial,sans-serif;color:#10241b;margin:28px;font-size:13px;}
+        .head{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2px solid #006837;padding-bottom:12px;margin-bottom:18px;}
+        .brand{font-size:20px;font-weight:800;color:#006837;}
+        .meta{font-size:12px;color:#5b7267;text-align:right;}
+        h2{font-size:15px;margin:18px 0 8px;color:#006837;}
+        table{width:100%;border-collapse:collapse;margin-bottom:16px;}
+        th,td{border:1px solid #d9e5de;padding:8px 10px;text-align:left;}
+        th{background:#eef7f2;font-weight:700;color:#004d28;}
+        @media print{.no-print{display:none;}}
+      </style></head><body>
+      <div class="head">
+        <div><div class="brand">SỔ QUỸ CÁ NHÂN</div><div style="font-weight:700;margin-top:4px;">${title}</div></div>
+        <div class="meta"><div>Tài khoản: <strong>${escapeHtml(accountEmail)}</strong></div><div>Kỳ báo cáo: <strong>${periodLabel}</strong></div><div>Ngày xuất: ${formatDisplayDate(getTodayISO())}</div></div>
+      </div>
+      <h2>Tổng hợp theo loại tiền</h2>
+      <table><thead><tr><th>Loại tiền</th><th>Tổng gửi vào</th><th>Tổng rút ra</th><th>Chênh lệch</th></tr></thead><tbody>${summaryRows}</tbody></table>
+      <h2>Chi tiết giao dịch (${list.length} dòng)</h2>
+      <table><thead><tr><th style="width:42px;">STT</th><th style="width:96px;">Ngày</th><th style="width:80px;">Loại</th><th>Lý do rút</th><th style="text-align:right;">Số tiền</th></tr></thead><tbody>${detailRows}</tbody></table>
+      <script>window.onload=function(){window.print();};</script>
+      </body></html>`);
+    printWin.document.close();
   }
 
   // ==================== RENDER HOME REPORTS (3 CHARTS) ====================
@@ -1559,6 +1801,8 @@
     const grandTotalEl = isDeposit ? el.depositHistoryGrandTotal : el.withdrawHistoryGrandTotal;
     const monthFilterEl = isDeposit ? el.depositFilterMonth : el.withdrawFilterMonth;
     const currencyFilterEl = isDeposit ? el.depositFilterCurrency : el.withdrawFilterCurrency;
+    const searchInputEl = isDeposit ? el.depositSearchInput : el.withdrawSearchInput;
+    const printBtnEl = isDeposit ? el.btnPrintDepositStatement : el.btnPrintWithdrawStatement;
     const containerEl = isDeposit ? el.depositHistoryContainer : el.withdrawHistoryContainer;
 
     if (!canViewTab) {
@@ -1566,6 +1810,8 @@
       grandTotalEl.innerHTML = `<span>********</span>`;
       monthFilterEl.disabled = true;
       currencyFilterEl.disabled = true;
+      searchInputEl.disabled = true;
+      printBtnEl.disabled = true;
       const datePrefix = isDeposit ? 'Ngày gửi:' : 'Ngày rút:';
       const monthTotalPrefix = isDeposit ? 'Tổng gửi tháng' : 'Tổng rút tháng';
       containerEl.innerHTML = `
@@ -1610,6 +1856,8 @@
 
     monthFilterEl.disabled = false;
     currencyFilterEl.disabled = false;
+    searchInputEl.disabled = false;
+    printBtnEl.disabled = false;
 
     const allOfType = sortTransactionsDesc(transactions.filter((t) => t.type === type));
 
@@ -1628,10 +1876,15 @@
       currencies.map((c) => `<option value="${c}">${c}</option>`).join('');
     currencyFilterEl.value = currencies.includes(prevCur) ? prevCur : 'ALL';
 
-    // Grand total of all transactions of this type (respecting currency filter if chosen, else all)
+    // Grand total of all transactions of this type (respecting month, currency, and search query)
+    const keyword = (searchInputEl.value || '').trim().toLowerCase();
     const filtered = allOfType.filter((tx) => {
       if (monthFilterEl.value !== 'ALL' && tx.date.slice(0, 7) !== monthFilterEl.value) return false;
       if (currencyFilterEl.value !== 'ALL' && tx.currency !== currencyFilterEl.value) return false;
+      if (keyword) {
+        const hay = `${formatDisplayDate(tx.date)} ${tx.date} ${tx.amount} ${formatNumber(tx.amount, tx.currency)} ${tx.currency} ${tx.reason || ''}`.toLowerCase();
+        if (!hay.includes(keyword)) return false;
+      }
       return true;
     });
 
@@ -1702,6 +1955,7 @@
                 <span class="timeline-amount ${type}">${sign}${formatNumber(tx.amount, tx.currency)}</span>
                 <span class="timeline-currency">${tx.currency}</span>
               </div>
+              ${(!isDeposit && tx.reason) ? `<span class="timeline-reason">Lý do: ${escapeHtml(tx.reason)}</span>` : ''}
             </div>
             <button
               type="button"
@@ -1799,12 +2053,26 @@
 
     hideError(errorEl);
 
+    // Cảnh báo nếu rút vượt hạn mức tháng (VND)
+    if (!isDeposit) {
+      const limitCheck = checkWithdrawLimitLive();
+      if (limitCheck.exceeded) {
+        const proceed = window.confirm(
+          `Cảnh báo: Giao dịch này sẽ nâng tổng rút tháng lên ${formatMoney(limitCheck.projected, 'VND')}, vượt hạn mức ${formatMoney(limitCheck.limit, 'VND')}.\nBạn vẫn muốn tiếp tục rút?`
+        );
+        if (!proceed) return;
+      }
+    }
+
+    const reasonVal = isDeposit ? '' : (el.withdrawReason.value || '').trim();
+
     const newTx = {
       id: `tx_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
       type,
       date: dateVal,
       amount: amountVal,
       currency: currencyVal,
+      reason: reasonVal,
       createdAt: Date.now(),
     };
 
@@ -1814,8 +2082,9 @@
     // Switch Home display currency to the currency just transacted so user sees updated balance right away
     selectedHomeCurrency = currencyVal;
 
-    // Reset amount, keep date defaulted to today
+    // Reset amount & reason, keep date defaulted to today
     amountInput.value = '';
+    if (!isDeposit) el.withdrawReason.value = '';
     dateInput.value = getTodayISO();
 
     renderAll();
@@ -2251,12 +2520,13 @@
       return;
     }
     const sorted = sortTransactionsDesc(transactions);
-    const header = ['LoaiGiaoDich', 'Ngay', 'SoTien', 'LoaiTien'];
+    const header = ['LoaiGiaoDich', 'Ngay', 'SoTien', 'LoaiTien', 'LyDo'];
     const rows = sorted.map((tx) => [
       tx.type === 'deposit' ? 'GUI' : 'RUT',
       tx.date,
       tx.amount,
       tx.currency,
+      `"${String(tx.reason || '').replace(/"/g, '""')}"`,
     ]);
     // UTF-8 BOM (\uFEFF) so Microsoft Excel opens Vietnamese characters cleanly
     const csvContent = '\uFEFF' + [header.join(','), ...rows.map((r) => r.join(','))].join('\r\n');
@@ -2272,8 +2542,8 @@
     const sorted = sortTransactionsDesc(transactions);
     const lines = [
       '# VCB DIGIBANK - DU LIEU GIAO DICH',
-      '# Dinh dang: LOAI|NGAY(YYYY-MM-DD)|SO_TIEN|LOAI_TIEN',
-      ...sorted.map((tx) => `${tx.type === 'deposit' ? 'GUI' : 'RUT'}|${tx.date}|${tx.amount}|${tx.currency}`),
+      '# Dinh dang: LOAI|NGAY(YYYY-MM-DD)|SO_TIEN|LOAI_TIEN|LY_DO',
+      ...sorted.map((tx) => `${tx.type === 'deposit' ? 'GUI' : 'RUT'}|${tx.date}|${tx.amount}|${tx.currency}|${String(tx.reason || '').replace(/\|/g, ' ')}`),
     ];
     downloadTextFile(`vcb-digibank-${getTodayISO()}.txt`, lines.join('\r\n'), 'text/plain;charset=utf-8;');
     showToast(`Đã xuất ${sorted.length} giao dịch ra file TXT (.txt)`, 'success');
@@ -2311,12 +2581,15 @@
       const amount = Number(parts[2].replace(/,/g, ''));
       if (!Number.isFinite(amount) || amount <= 0) continue;
 
+      const reason = parts.length >= 5 ? parts.slice(4).join(sep).trim().replace(/^"|"$/g, '') : '';
+
       parsed.push({
         id: `imp_${Date.now()}_${Math.random().toString(36).slice(2, 7)}_${parsed.length}`,
         type,
         date: dateStr,
         amount: Math.round(amount * 100) / 100,
         currency: SUPPORTED_CURRENCIES.includes(currency) ? currency : 'VND',
+        reason,
         createdAt: Date.now() - parsed.length,
       });
     }
@@ -2599,6 +2872,22 @@
     el.withdrawAmount.addEventListener('input', () => {
       formatAmountInputLive(el.withdrawAmount, el.withdrawCurrency.value);
       hideError(el.withdrawError);
+      checkWithdrawLimitLive();
+    });
+    el.withdrawDate.addEventListener('change', checkWithdrawLimitLive);
+
+    // Goals & Monthly limit inputs
+    el.goalAmountInput.addEventListener('input', () => formatAmountInputLive(el.goalAmountInput, 'VND'));
+    el.monthlyLimitInput.addEventListener('input', () => formatAmountInputLive(el.monthlyLimitInput, 'VND'));
+    el.btnSaveGoals.addEventListener('click', handleSaveGoals);
+    el.btnInstallPwa.addEventListener('click', handleInstallPwa);
+    el.btnPrintDepositStatement.addEventListener('click', () => printBankStatement('deposit'));
+    el.btnPrintWithdrawStatement.addEventListener('click', () => printBankStatement('withdraw'));
+    el.btnPrintFullStatement.addEventListener('click', () => printBankStatement('all'));
+
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferredPwaPrompt = e;
     });
 
     // Forms submit
@@ -2612,11 +2901,13 @@
       handleTransactionSubmit('withdraw');
     });
 
-    // History filters
+    // History filters & live search
     el.depositFilterMonth.addEventListener('change', () => renderHistoryTab('deposit'));
     el.depositFilterCurrency.addEventListener('change', () => renderHistoryTab('deposit'));
+    el.depositSearchInput.addEventListener('input', () => renderHistoryTab('deposit'));
     el.withdrawFilterMonth.addEventListener('change', () => renderHistoryTab('withdraw'));
     el.withdrawFilterCurrency.addEventListener('change', () => renderHistoryTab('withdraw'));
+    el.withdrawSearchInput.addEventListener('input', () => renderHistoryTab('withdraw'));
 
     // Delete modal
     el.btnCancelDelete.addEventListener('click', closeDeleteModal);
