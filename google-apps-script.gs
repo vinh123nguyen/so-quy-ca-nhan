@@ -827,6 +827,25 @@ function doPost(e) {
       return jsonOutput({ ok: true, goals: saved });
     }
 
+    // Gửi email tổng kết tháng về Gmail Chủ hệ thống (chỉ Chủ hệ thống)
+    if (action === 'send_monthly_report') {
+      if (!user.isOwner) {
+        return jsonOutput({ ok: false, error: 'Chỉ Chủ hệ thống mới được gửi báo cáo tổng kết qua Gmail.' });
+      }
+      const ym = String(payload.yearMonth || '').trim();
+      const sentInfo = sendMonthlySummaryEmail(ym);
+      return jsonOutput({ ok: true, message: 'Đã gửi báo cáo tổng kết ' + sentInfo.label + ' về ' + sentInfo.to + '!' });
+    }
+
+    // Bật lịch tự động gửi báo cáo cuối tháng (ngày 1 hàng tháng lúc 8h sáng)
+    if (action === 'enable_monthly_trigger') {
+      if (!user.isOwner) {
+        return jsonOutput({ ok: false, error: 'Chỉ Chủ hệ thống mới được bật lịch tự động.' });
+      }
+      setupMonthlyReportTrigger();
+      return jsonOutput({ ok: true, message: 'Đã bật tự động gửi báo cáo tổng kết vào 8h sáng ngày 1 hàng tháng!' });
+    }
+
     // ==================== ADMIN USER MANAGEMENT ====================
     if (action === 'list_login_history') {
       if (!user.viewLoginHistory && !user.isOwner) {
@@ -1046,4 +1065,96 @@ function doPost(e) {
   } catch (err) {
     return jsonOutput({ ok: false, error: String(err) });
   }
+}
+
+// ==================== BAO CAO TONG KET THANG TU DONG QUA GMAIL ====================
+function formatVndSimple(n) {
+  return Math.round(Number(n) || 0).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+}
+
+function sendMonthlySummaryEmail(targetYearMonth) {
+  const now = new Date();
+  let ym = String(targetYearMonth || '').trim();
+  if (!/^\d{4}-\d{2}$/.test(ym)) {
+    // Mặc định tổng kết tháng hiện tại (hoặc tháng trước nếu chạy ngày 1)
+    const ref = now.getDate() === 1 ? new Date(now.getFullYear(), now.getMonth() - 1, 1) : now;
+    ym = ref.getFullYear() + '-' + ('0' + (ref.getMonth() + 1)).slice(-2);
+  }
+  const parts = ym.split('-');
+  const label = 'Tháng ' + Number(parts[1]) + '/' + parts[0];
+
+  const all = readAllTransactions();
+  let monthDep = 0;
+  let monthWdr = 0;
+  let totalDep = 0;
+  let totalWdr = 0;
+  const reasonMap = {};
+
+  for (let i = 0; i < all.length; i++) {
+    const tx = all[i];
+    if (tx.currency !== 'VND') continue;
+    if (tx.type === 'deposit') {
+      totalDep += tx.amount;
+      if (tx.date.slice(0, 7) === ym) monthDep += tx.amount;
+    } else if (tx.type === 'withdraw') {
+      totalWdr += tx.amount;
+      if (tx.date.slice(0, 7) === ym) {
+        monthWdr += tx.amount;
+        const r = tx.reason || 'Khác';
+        reasonMap[r] = (reasonMap[r] || 0) + tx.amount;
+      }
+    }
+  }
+
+  const topReasons = Object.keys(reasonMap)
+    .map(function (k) { return { name: k, total: reasonMap[k] }; })
+    .sort(function (a, b) { return b.total - a.total; })
+    .slice(0, 5);
+
+  const reasonsHtml = topReasons.length
+    ? topReasons.map(function (r) {
+        return '<li style="margin:4px 0;"><strong>' + r.name + ':</strong> ' + formatVndSimple(r.total) + ' VND</li>';
+      }).join('')
+    : '<li style="color:#666;">Không có khoản rút nào trong tháng.</li>';
+
+  const ownerEmail = getOwnerEmail();
+  const balance = totalDep - totalWdr;
+  const monthNet = monthDep - monthWdr;
+
+  MailApp.sendEmail({
+    to: ownerEmail,
+    subject: '[Sổ Quỹ] Báo cáo tổng kết ' + label,
+    htmlBody: '<div style="font-family:Arial,sans-serif;max-width:520px;padding:22px;border:1px solid #e3ebe6;border-radius:16px;background:#ffffff;color:#10241b;">'
+      + '<h2 style="color:#006837;margin-top:0;">Báo cáo Tổng kết ' + label + '</h2>'
+      + '<div style="background:#f3faf6;border-radius:12px;padding:14px;margin:12px 0;">'
+      + '<div>Tổng tiền gửi ' + label + ': <strong style="color:#006837;">+' + formatVndSimple(monthDep) + ' VND</strong></div>'
+      + '<div style="margin-top:6px;">Tổng tiền rút ' + label + ': <strong style="color:#c62828;">−' + formatVndSimple(monthWdr) + ' VND</strong></div>'
+      + '<div style="margin-top:6px;">Chênh lệch tháng: <strong>' + formatVndSimple(monthNet) + ' VND</strong></div>'
+      + '<hr style="border:none;border-top:1px dashed #d5e4dc;margin:10px 0;">'
+      + '<div>Số dư VND hiện còn: <strong style="font-size:17px;color:#006837;">' + formatVndSimple(balance) + ' VND</strong></div>'
+      + '</div>'
+      + '<h3 style="font-size:14px;color:#004d28;margin:14px 0 6px;">Top lý do rút tiền trong tháng</h3>'
+      + '<ul style="padding-left:18px;margin:0;font-size:13px;">' + reasonsHtml + '</ul>'
+      + '</div>',
+  });
+
+  return { to: ownerEmail, label: label };
+}
+
+function runScheduledMonthlyReport() {
+  sendMonthlySummaryEmail('');
+}
+
+function setupMonthlyReportTrigger() {
+  const triggers = ScriptApp.getProjectTriggers();
+  for (let i = 0; i < triggers.length; i++) {
+    if (triggers[i].getHandlerFunction() === 'runScheduledMonthlyReport') {
+      ScriptApp.deleteTrigger(triggers[i]);
+    }
+  }
+  ScriptApp.newTrigger('runScheduledMonthlyReport')
+    .timeBased()
+    .onMonthDay(1)
+    .atHour(8)
+    .create();
 }

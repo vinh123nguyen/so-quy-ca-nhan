@@ -284,6 +284,7 @@
 
           <!-- Other currencies summary pills (shown if user has >1 currency) -->
           <div class="other-currencies hidden" id="otherCurrenciesBar"></div>
+          <div class="converted-total-bar hidden" id="convertedTotalBar"></div>
 
           <div class="balance-divider"></div>
 
@@ -414,6 +415,15 @@
             </div>
             <div id="reportChartTotalRatio" class="report-body"></div>
           </div>
+
+          <!-- Chart 4: Top Withdrawal Reasons -->
+          <div class="section-card report-card report-card-full">
+            <div class="section-header report-header-wrap">
+              <h2 class="section-title">Top lý do rút tiền</h2>
+              <span class="section-count" id="reportReasonsScope">Theo bộ lọc tổng</span>
+            </div>
+            <div id="reportTopReasons" class="report-body"></div>
+          </div>
         </div>
 
         <!-- Recent Transactions -->
@@ -479,6 +489,25 @@
               <span class="amount-suffix" id="depositAmountSuffix">VND</span>
             </div>
             <div class="quick-amounts" id="depositQuickAmounts"></div>
+          </div>
+
+          <div class="form-group">
+            <label for="depositSource" class="form-label">Nguồn tiền gửi</label>
+            <input
+              type="text"
+              id="depositSource"
+              class="form-input"
+              placeholder="vd: Lương, Thưởng, Tiết kiệm..."
+              maxlength="160"
+              autocomplete="off"
+            />
+            <div class="quick-amounts" id="depositSourceTags">
+              <button type="button" class="quick-amt-btn" data-source-tag="Lương">Lương</button>
+              <button type="button" class="quick-amt-btn" data-source-tag="Thưởng">Thưởng</button>
+              <button type="button" class="quick-amt-btn" data-source-tag="Kinh doanh">Kinh doanh</button>
+              <button type="button" class="quick-amt-btn" data-source-tag="Tiết kiệm">Tiết kiệm</button>
+              <button type="button" class="quick-amt-btn" data-source-tag="Khác">Khác</button>
+            </div>
           </div>
 
           <div class="form-error hidden" id="depositError"></div>
@@ -739,6 +768,23 @@
             </p>
           </div>
 
+          <!-- 1A. Theme (Dark Mode - visible to all users) -->
+          <div class="section-card">
+            <div class="section-header">
+              <h2 class="section-title">Giao diện</h2>
+            </div>
+            <div class="bio-setting-card" style="margin-bottom:0;">
+              <div class="bio-setting-info">
+                <span class="bio-setting-title">Chế độ tối (Dark Mode)</span>
+                <span class="bio-setting-status" id="darkModeStatus">Đang tắt</span>
+              </div>
+              <label class="vcb-switch">
+                <input type="checkbox" id="toggleDarkModeSwitch" />
+                <span class="vcb-slider"></span>
+              </label>
+            </div>
+          </div>
+
           <!-- 1B. Saving Goal & Monthly Withdraw Limit (Permission: manageGoals) -->
           <div class="section-card hidden" id="goalSettingsCard">
             <div class="section-header">
@@ -881,6 +927,14 @@
                   <input type="radio" name="importMode" value="replace" />
                   <span>Thay thế toàn bộ</span>
                 </label>
+              </div>
+            </div>
+
+            <div class="data-actions-group">
+              <span class="data-group-label">Báo cáo tổng kết qua Gmail</span>
+              <div class="sheets-btn-row">
+                <button type="button" class="btn-sheets-primary" id="btnSendMonthlyReport">Gửi báo cáo tháng ngay</button>
+                <button type="button" class="btn-sheets-secondary" id="btnEnableMonthlyTrigger">Bật gửi tự động mùng 1</button>
               </div>
             </div>
 

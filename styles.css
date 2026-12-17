@@ -3337,4 +3337,189 @@ body {
     margin-left: auto;
     margin-right: auto;
   }
+
+  #screen-home .reports-section .report-card-full {
+    grid-column: 1 / -1;
+  }
+}
+
+/* ==================== CONVERTED TOTAL VND & TOP REASONS ==================== */
+.converted-total-bar {
+  margin-top: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--vcb-primary);
+  background: var(--vcb-lime-soft);
+  border: 1px solid rgba(0, 104, 55, 0.16);
+  border-radius: 9px;
+  padding: 6px 10px;
+  display: inline-block;
+}
+
+.top-reasons-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.reason-rank-row {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.reason-rank-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12.5px;
+}
+
+.reason-rank-name {
+  font-weight: 700;
+  color: var(--vcb-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.reason-rank-val {
+  font-weight: 800;
+  color: var(--vcb-danger);
+  white-space: nowrap;
+}
+
+.reason-rank-track {
+  width: 100%;
+  height: 8px;
+  border-radius: 999px;
+  background: #f3e8e8;
+  overflow: hidden;
+}
+
+.reason-rank-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #d63638 0%, #f07b5f 100%);
+}
+
+/* ==================== DARK MODE ==================== */
+[data-theme='dark'] {
+  --vcb-bg: #0b1611;
+  --vcb-surface: #13241c;
+  --vcb-border: #233e31;
+  --vcb-text: #e6f3ec;
+  --vcb-text-muted: #93b0a1;
+  --vcb-lime-soft: #173324;
+  --vcb-danger-soft: #33191b;
+  --shadow-sm: 0 2px 10px rgba(0, 0, 0, 0.28);
+  --shadow-md: 0 10px 26px rgba(0, 0, 0, 0.4);
+}
+
+[data-theme='dark'] body {
+  background: #08110d;
+}
+
+[data-theme='dark'] .balance-card,
+[data-theme='dark'] .card-form,
+[data-theme='dark'] .section-card,
+[data-theme='dark'] .month-group,
+[data-theme='dark'] .user-card,
+[data-theme='dark'] .lh-card,
+[data-theme='dark'] .owner-settings-card,
+[data-theme='dark'] .modal-card,
+[data-theme='dark'] .loading-box,
+[data-theme='dark'] .login-form {
+  background: var(--vcb-surface);
+  border-color: var(--vcb-border);
+}
+
+[data-theme='dark'] .bottom-nav {
+  background: rgba(15, 31, 24, 0.96);
+  border-color: var(--vcb-border);
+}
+
+[data-theme='dark'] .form-input,
+[data-theme='dark'] .filter-select,
+[data-theme='dark'] .report-mini-select,
+[data-theme='dark'] .quick-amt-btn,
+[data-theme='dark'] .chip,
+[data-theme='dark'] .other-currency-pill,
+[data-theme='dark'] .storage-pill,
+[data-theme='dark'] .eye-btn,
+[data-theme='dark'] .btn-secondary {
+  background: #1a3126;
+  color: var(--vcb-text);
+  border-color: var(--vcb-border);
+}
+
+[data-theme='dark'] .chip.active {
+  background: var(--vcb-primary);
+  color: #ffffff;
+}
+
+[data-theme='dark'] .quarter-box,
+[data-theme='dark'] .bio-setting-card,
+[data-theme='dark'] .sheets-box,
+[data-theme='dark'] .perm-screen-row,
+[data-theme='dark'] .month-header,
+[data-theme='dark'] .report-locked,
+[data-theme='dark'] .import-dropzone,
+[data-theme='dark'] .admin-subtabs {
+  background: #172c22;
+  border-color: var(--vcb-border);
+}
+
+[data-theme='dark'] .admin-subtab.active {
+  background: #214031;
+  color: #a6e35b;
+}
+
+[data-theme='dark'] .banner-deposit,
+[data-theme='dark'] .banner-withdraw,
+[data-theme='dark'] .banner-users,
+[data-theme='dark'] .banner-settings {
+  background: linear-gradient(135deg, #13241c 0%, #1a3327 100%);
+  border-color: var(--vcb-border);
+}
+
+[data-theme='dark'] .donut-hole {
+  background: var(--vcb-surface);
+}
+
+[data-theme='dark'] .balance-amount,
+[data-theme='dark'] .metric-deposit .metric-value,
+[data-theme='dark'] .timeline-amount.deposit,
+[data-theme='dark'] .tx-right.deposit,
+[data-theme='dark'] .legend-val.deposit,
+[data-theme='dark'] .bar-val,
+[data-theme='dark'] .quarter-total,
+[data-theme='dark'] .converted-total-bar {
+  color: #7ee081;
+}
+
+[data-theme='dark'] .timeline-currency {
+  background: #213c2f;
+  color: #d4ebe0;
+}
+
+[data-theme='dark'] .bar-track,
+[data-theme='dark'] .goal-progress-track {
+  background: #1e382b;
+}
+
+[data-theme='dark'] .reason-rank-track {
+  background: #331f21;
+}
+
+[data-theme='dark'] .btn-back-home,
+[data-theme='dark'] .btn-refresh-users,
+[data-theme='dark'] .btn-sheets-secondary,
+[data-theme='dark'] .btn-open-gmail,
+[data-theme='dark'] .btn-print-statement,
+[data-theme='dark'] .btn-seed-inline {
+  background: #1a3126;
+  color: #9be89d;
+  border-color: var(--vcb-border);
 }
