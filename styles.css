@@ -1074,6 +1074,14 @@ body {
   word-break: break-word;
 }
 
+.timeline-actor,
+.tx-actor {
+  font-size: 11px;
+  color: #6c8578;
+  margin-top: 2px;
+  word-break: break-all;
+}
+
 .btn-delete-item {
   width: 34px;
   height: 34px;

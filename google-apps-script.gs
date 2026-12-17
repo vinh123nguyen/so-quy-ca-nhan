@@ -10,7 +10,7 @@
 
 const DEFAULT_OWNER_EMAIL = 'quangvinh24689@gmail.com';
 const TX_SHEET_NAME = 'Transactions';
-const TX_HEADERS = ['id', 'type', 'date', 'amount', 'currency', 'createdAt', 'reason'];
+const TX_HEADERS = ['id', 'type', 'date', 'amount', 'currency', 'createdAt', 'reason', 'createdBy'];
 
 const USER_SHEET_NAME = 'Users';
 const USER_HEADERS = [
@@ -68,9 +68,14 @@ function getOrCreateTxSheet() {
   if (sheet.getLastRow() === 0) {
     sheet.appendRow(TX_HEADERS);
     sheet.getRange(1, 1, 1, TX_HEADERS.length).setFontWeight('bold');
-  } else if (sheet.getLastColumn() < TX_HEADERS.length) {
-    // Tự động thêm cột reason vào sheet Transactions cũ
-    sheet.getRange(1, 7).setValue('reason').setFontWeight('bold');
+  } else {
+    // Tự động thêm cột reason (7) và createdBy (8) vào sheet Transactions cũ
+    if (sheet.getLastColumn() < 7) {
+      sheet.getRange(1, 7).setValue('reason').setFontWeight('bold');
+    }
+    if (sheet.getLastColumn() < 8) {
+      sheet.getRange(1, 8).setValue('createdBy').setFontWeight('bold');
+    }
   }
   return sheet;
 }
@@ -534,11 +539,12 @@ function readAllTransactions() {
     const currency = String(row[4] || 'VND').trim().toUpperCase();
     const createdAt = Number(row[5]) || Date.now();
     const reason = String(row[6] || '').trim();
+    const createdBy = String(row[7] || '').trim().toLowerCase();
 
     if (!id || (type !== 'deposit' && type !== 'withdraw') || !date || !isFinite(amount) || amount <= 0) {
       continue;
     }
-    data.push({ id, type, date, amount, currency, createdAt, reason });
+    data.push({ id, type, date, amount, currency, createdAt, reason, createdBy });
   }
   return data;
 }
@@ -1096,8 +1102,9 @@ function doPost(e) {
         String(tx.currency || 'VND').toUpperCase(),
         Number(tx.createdAt) || Date.now(),
         String(tx.reason || '').trim(),
+        user.email,
       ]);
-      return jsonOutput({ ok: true, action: 'add', id: tx.id });
+      return jsonOutput({ ok: true, action: 'add', id: tx.id, createdBy: user.email });
     }
 
     if (action === 'delete' && payload.id) {
@@ -1139,6 +1146,7 @@ function doPost(e) {
           String(tx.currency || 'VND').toUpperCase(),
           Number(tx.createdAt) || Date.now(),
           String(tx.reason || '').trim(),
+          String(tx.createdBy || user.email || '').trim().toLowerCase(),
         ];
       });
       if (rows.length > 0) {

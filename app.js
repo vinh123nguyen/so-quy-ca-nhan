@@ -1581,6 +1581,9 @@
         const reasonHtml = tx.reason
           ? `<span class="tx-reason">${isDeposit ? 'Nguồn:' : 'Lý do:'} ${escapeHtml(tx.reason)}</span>`
           : '';
+        const actorHtml = tx.createdBy
+          ? `<span class="tx-actor">Thực hiện: ${escapeHtml(tx.createdBy)}</span>`
+          : '';
         return `
           <div class="tx-row">
             <div class="tx-left">
@@ -1589,6 +1592,7 @@
                 <span class="tx-type">${label}</span>
                 <span class="tx-date">${formatDisplayDate(tx.date)}</span>
                 ${reasonHtml}
+                ${actorHtml}
               </div>
             </div>
             <div class="tx-right ${tx.type}">${sign}${formatMoney(tx.amount, tx.currency)}</div>
@@ -1757,11 +1761,12 @@
         <td>${formatDisplayDate(tx.date)}</td>
         <td>${tx.type === 'deposit' ? 'Gửi vào' : 'Rút ra'}</td>
         <td>${escapeHtml(tx.reason || '—')}</td>
+        <td>${escapeHtml(tx.createdBy || '—')}</td>
         <td style="text-align:right;font-weight:700;color:${tx.type === 'deposit' ? '#006837' : '#c62828'};">
           ${tx.type === 'deposit' ? '+' : '−'}${formatNumber(tx.amount, tx.currency)} ${tx.currency}
         </td>
       </tr>
-    `).join('') || '<tr><td colspan="5" style="text-align:center;color:#666;">Không có dữ liệu</td></tr>';
+    `).join('') || '<tr><td colspan="6" style="text-align:center;color:#666;">Không có dữ liệu</td></tr>';
 
     const accountEmail = (session && session.user && session.user.email) || 'Cá nhân';
     const printWin = window.open('', '_blank', 'width=860,height=720');
@@ -1789,7 +1794,7 @@
       <h2>Tổng hợp theo loại tiền</h2>
       <table><thead><tr><th>Loại tiền</th><th>Tổng gửi vào</th><th>Tổng rút ra</th><th>Chênh lệch</th></tr></thead><tbody>${summaryRows}</tbody></table>
       <h2>Chi tiết giao dịch (${list.length} dòng)</h2>
-      <table><thead><tr><th style="width:42px;">STT</th><th style="width:96px;">Ngày</th><th style="width:80px;">Loại</th><th>Lý do rút</th><th style="text-align:right;">Số tiền</th></tr></thead><tbody>${detailRows}</tbody></table>
+      <table><thead><tr><th style="width:42px;">STT</th><th style="width:96px;">Ngày</th><th style="width:80px;">Loại</th><th>Nguồn / Lý do</th><th>Tài khoản</th><th style="text-align:right;">Số tiền</th></tr></thead><tbody>${detailRows}</tbody></table>
       <script>window.onload=function(){window.print();};</script>
       </body></html>`);
     printWin.document.close();
@@ -2115,7 +2120,7 @@
       if (monthFilterEl.value !== 'ALL' && tx.date.slice(0, 7) !== monthFilterEl.value) return false;
       if (currencyFilterEl.value !== 'ALL' && tx.currency !== currencyFilterEl.value) return false;
       if (keyword) {
-        const hay = `${formatDisplayDate(tx.date)} ${tx.date} ${tx.amount} ${formatNumber(tx.amount, tx.currency)} ${tx.currency} ${tx.reason || ''}`.toLowerCase();
+        const hay = `${formatDisplayDate(tx.date)} ${tx.date} ${tx.amount} ${formatNumber(tx.amount, tx.currency)} ${tx.currency} ${tx.reason || ''} ${tx.createdBy || ''}`.toLowerCase();
         if (!hay.includes(keyword)) return false;
       }
       return true;
@@ -2189,6 +2194,7 @@
                 <span class="timeline-currency">${tx.currency}</span>
               </div>
               ${tx.reason ? `<span class="timeline-reason">${isDeposit ? 'Nguồn:' : 'Lý do:'} ${escapeHtml(tx.reason)}</span>` : ''}
+              ${tx.createdBy ? `<span class="timeline-actor">Tài khoản: ${escapeHtml(tx.createdBy)}</span>` : ''}
             </div>
             <button
               type="button"
@@ -2301,6 +2307,10 @@
       ? (el.depositSource.value || '').trim()
       : (el.withdrawReason.value || '').trim();
 
+    const actorEmail = (session && session.user && session.user.email && !session.offline)
+      ? session.user.email
+      : '';
+
     const newTx = {
       id: `tx_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
       type,
@@ -2308,6 +2318,7 @@
       amount: amountVal,
       currency: currencyVal,
       reason: reasonVal,
+      createdBy: actorEmail,
       createdAt: Date.now(),
     };
 
@@ -2776,13 +2787,14 @@
       return;
     }
     const sorted = sortTransactionsDesc(transactions);
-    const header = ['LoaiGiaoDich', 'Ngay', 'SoTien', 'LoaiTien', 'LyDo'];
+    const header = ['LoaiGiaoDich', 'Ngay', 'SoTien', 'LoaiTien', 'LyDo', 'TaiKhoan'];
     const rows = sorted.map((tx) => [
       tx.type === 'deposit' ? 'GUI' : 'RUT',
       tx.date,
       tx.amount,
       tx.currency,
       `"${String(tx.reason || '').replace(/"/g, '""')}"`,
+      tx.createdBy || '',
     ]);
     // UTF-8 BOM (\uFEFF) so Microsoft Excel opens Vietnamese characters cleanly
     const csvContent = '\uFEFF' + [header.join(','), ...rows.map((r) => r.join(','))].join('\r\n');
