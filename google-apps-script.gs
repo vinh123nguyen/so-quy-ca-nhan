@@ -175,6 +175,45 @@ function saveReportRecipients(rawList) {
   return unique;
 }
 
+function readReportSchedule() {
+  try {
+    const raw = PropertiesService.getScriptProperties().getProperty('REPORT_SCHEDULE');
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      const dayVal = String(parsed.day || 'LAST');
+      const validDay = (dayVal === 'LAST' || ['28', '29', '30', '31'].indexOf(dayVal) !== -1) ? dayVal : 'LAST';
+      return { enabled: Boolean(parsed.enabled), day: validDay };
+    }
+  } catch (e) {}
+  return { enabled: false, day: 'LAST' };
+}
+
+function saveReportSchedule(enabled, day) {
+  const dayStr = String(day || 'LAST').trim().toUpperCase();
+  const validDay = (dayStr === 'LAST' || ['28', '29', '30', '31'].indexOf(dayStr) !== -1) ? dayStr : 'LAST';
+  const cfg = { enabled: Boolean(enabled), day: validDay };
+  PropertiesService.getScriptProperties().setProperty('REPORT_SCHEDULE', JSON.stringify(cfg));
+  syncMonthlyReportTrigger(cfg.enabled);
+  return cfg;
+}
+
+function syncMonthlyReportTrigger(enabled) {
+  const triggers = ScriptApp.getProjectTriggers();
+  for (let i = 0; i < triggers.length; i++) {
+    if (triggers[i].getHandlerFunction() === 'runScheduledMonthlyReport') {
+      ScriptApp.deleteTrigger(triggers[i]);
+    }
+  }
+  if (enabled) {
+    // Kiểm tra lúc 20h mỗi ngày, chỉ gửi đúng ngày cuối tháng đã chọn
+    ScriptApp.newTrigger('runScheduledMonthlyReport')
+      .timeBased()
+      .everyDays(1)
+      .atHour(20)
+      .create();
+  }
+}
+
 function getOrCreateUserSheet() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   let sheet = ss.getSheetByName(USER_SHEET_NAME);
@@ -635,6 +674,7 @@ function doGet(e) {
       data: getTransactionsForUser(user),
       goals: readGoalsConfig(),
       reportRecipients: user.isOwner ? readReportRecipients() : [],
+      reportSchedule: user.isOwner ? readReportSchedule() : { enabled: false, day: 'LAST' },
     });
   } catch (err) {
     return jsonOutput({ ok: false, error: String(err) });
@@ -876,13 +916,20 @@ function doPost(e) {
       return jsonOutput({ ok: true, message: 'Đã gửi báo cáo tổng kết ' + sentInfo.label + ' về ' + sentInfo.to + '!' });
     }
 
-    // Bật lịch tự động gửi báo cáo cuối tháng (ngày 1 hàng tháng lúc 8h sáng)
-    if (action === 'enable_monthly_trigger') {
+    // Bật/tắt & chọn ngày gửi báo cáo tự động cuối tháng (chỉ Chủ hệ thống)
+    if (action === 'save_report_schedule') {
       if (!user.isOwner) {
-        return jsonOutput({ ok: false, error: 'Chỉ Chủ hệ thống mới được bật lịch tự động.' });
+        return jsonOutput({ ok: false, error: 'Chỉ Chủ hệ thống mới được cài đặt lịch gửi tự động.' });
       }
-      setupMonthlyReportTrigger();
-      return jsonOutput({ ok: true, message: 'Đã bật tự động gửi báo cáo tổng kết vào 8h sáng ngày 1 hàng tháng!' });
+      const saved = saveReportSchedule(Boolean(payload.enabled), payload.day);
+      const dayText = saved.day === 'LAST' ? 'ngày cuối cùng của tháng' : ('ngày ' + saved.day + ' cuối tháng');
+      return jsonOutput({
+        ok: true,
+        reportSchedule: saved,
+        message: saved.enabled
+          ? ('Đã kích hoạt tự động gửi báo cáo lúc 20h vào ' + dayText + '!')
+          : 'Đã tắt tự động gửi báo cáo cuối tháng.',
+      });
     }
 
     // ==================== ADMIN USER MANAGEMENT ====================
@@ -1182,19 +1229,22 @@ function sendMonthlySummaryEmail(targetYearMonth) {
 }
 
 function runScheduledMonthlyReport() {
-  sendMonthlySummaryEmail('');
-}
+  const cfg = readReportSchedule();
+  if (!cfg.enabled) return;
 
-function setupMonthlyReportTrigger() {
-  const triggers = ScriptApp.getProjectTriggers();
-  for (let i = 0; i < triggers.length; i++) {
-    if (triggers[i].getHandlerFunction() === 'runScheduledMonthlyReport') {
-      ScriptApp.deleteTrigger(triggers[i]);
-    }
-  }
-  ScriptApp.newTrigger('runScheduledMonthlyReport')
-    .timeBased()
-    .onMonthDay(1)
-    .atHour(8)
-    .create();
+  const now = new Date();
+  const tz = 'Asia/Ho_Chi_Minh';
+  const y = Number(Utilities.formatDate(now, tz, 'yyyy'));
+  const m = Number(Utilities.formatDate(now, tz, 'MM'));
+  const d = Number(Utilities.formatDate(now, tz, 'dd'));
+  const lastDayOfMonth = new Date(y, m, 0).getDate();
+
+  const targetDay = cfg.day === 'LAST'
+    ? lastDayOfMonth
+    : Math.min(Number(cfg.day) || lastDayOfMonth, lastDayOfMonth);
+
+  if (d !== targetDay) return;
+
+  const ym = y + '-' + ('0' + m).slice(-2);
+  sendMonthlySummaryEmail(ym);
 }

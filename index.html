@@ -942,9 +942,27 @@
                 <button type="button" class="btn-change-owner" id="btnAddReportRecipient">+ Thêm</button>
               </div>
               <div class="email-chips-list" id="reportRecipientsChips"></div>
-              <div class="sheets-btn-row" style="margin-top:10px;">
-                <button type="button" class="btn-sheets-primary" id="btnSendMonthlyReport">Gửi báo cáo tháng ngay</button>
-                <button type="button" class="btn-sheets-secondary" id="btnEnableMonthlyTrigger">Bật gửi tự động mùng 1</button>
+
+              <div class="bio-setting-card" style="margin:12px 0 8px;">
+                <div class="bio-setting-info">
+                  <span class="bio-setting-title">Kích hoạt gửi tự động cuối tháng</span>
+                  <span class="bio-setting-status" id="autoReportStatus">Đang tắt</span>
+                </div>
+                <label class="vcb-switch">
+                  <input type="checkbox" id="toggleAutoReportSwitch" />
+                  <span class="vcb-slider"></span>
+                </label>
+              </div>
+
+              <div class="owner-settings-row" style="margin-bottom:10px;">
+                <select id="autoReportDaySelect" class="form-input owner-email-input" aria-label="Chọn ngày gửi cuối tháng">
+                  <option value="LAST">Ngày cuối cùng của tháng (28/29/30/31)</option>
+                  <option value="28">Ngày 28 hàng tháng</option>
+                  <option value="29">Ngày 29 hàng tháng</option>
+                  <option value="30">Ngày 30 hàng tháng</option>
+                  <option value="31">Ngày 31 hàng tháng</option>
+                </select>
+                <button type="button" class="btn-change-owner" id="btnSendMonthlyReport">Gửi ngay</button>
               </div>
             </div>
 

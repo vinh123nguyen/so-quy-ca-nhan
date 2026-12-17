@@ -26,6 +26,7 @@
   let transactions = loadTransactions();
   let goalsConfig = loadGoalsConfig();
   let reportRecipients = [];
+  let reportSchedule = { enabled: false, day: 'LAST' };
   let deferredPwaPrompt = null;
   let sheetsUrl = loadSheetsUrl();
   let googleClientId = loadGoogleClientId();
@@ -214,8 +215,10 @@
     reportRecipientsInput: document.getElementById('reportRecipientsInput'),
     btnAddReportRecipient: document.getElementById('btnAddReportRecipient'),
     reportRecipientsChips: document.getElementById('reportRecipientsChips'),
+    toggleAutoReportSwitch: document.getElementById('toggleAutoReportSwitch'),
+    autoReportStatus: document.getElementById('autoReportStatus'),
+    autoReportDaySelect: document.getElementById('autoReportDaySelect'),
     btnSendMonthlyReport: document.getElementById('btnSendMonthlyReport'),
-    btnEnableMonthlyTrigger: document.getElementById('btnEnableMonthlyTrigger'),
     pwaInstallHint: document.getElementById('pwaInstallHint'),
     toast: document.getElementById('toast'),
   };
@@ -310,6 +313,41 @@
     }
     const nextList = reportRecipients.filter((em) => em !== email);
     await persistReportRecipients(nextList, `Đã xóa ${email} khỏi danh sách nhận báo cáo.`);
+  }
+
+  function renderAutoReportScheduleUI() {
+    if (!el.toggleAutoReportSwitch || !el.autoReportDaySelect) return;
+    const enabled = Boolean(reportSchedule && reportSchedule.enabled);
+    const day = (reportSchedule && reportSchedule.day) || 'LAST';
+    el.toggleAutoReportSwitch.checked = enabled;
+    el.autoReportDaySelect.value = day;
+    const dayLabel = day === 'LAST' ? 'Ngày cuối tháng (20h)' : `Ngày ${day} hàng tháng (20h)`;
+    el.autoReportStatus.textContent = enabled ? `Đang bật — ${dayLabel}` : 'Đang tắt';
+    el.autoReportStatus.className = enabled ? 'bio-setting-status active' : 'bio-setting-status';
+  }
+
+  async function persistAutoReportSchedule() {
+    if (!sheetsUrl || !session || !session.token) return;
+    const enabled = Boolean(el.toggleAutoReportSwitch.checked);
+    const day = el.autoReportDaySelect.value || 'LAST';
+    showLoading('Đang lưu lịch gửi báo cáo...');
+    try {
+      const json = await apiPost({
+        action: 'save_report_schedule',
+        token: session.token,
+        enabled,
+        day,
+      });
+      if (!json || !json.ok) throw new Error((json && json.error) || 'Không lưu được lịch gửi tự động');
+      reportSchedule = json.reportSchedule || { enabled, day };
+      renderAutoReportScheduleUI();
+      showToast(json.message || 'Đã cập nhật lịch gửi báo cáo cuối tháng!', 'success');
+    } catch (err) {
+      renderAutoReportScheduleUI();
+      showToast((err && err.message) || 'Lỗi lưu lịch gửi tự động.', 'error');
+    } finally {
+      hideLoading();
+    }
   }
 
   function applyTheme(theme) {
@@ -551,6 +589,7 @@
         reportRecipients = [session.user.email];
       }
       renderReportRecipientsChips();
+      renderAutoReportScheduleUI();
     }
 
     const dev = getBiometricDeviceInfo();
@@ -1193,6 +1232,12 @@
       }
       if (Array.isArray(json.reportRecipients)) {
         reportRecipients = json.reportRecipients;
+      }
+      if (json.reportSchedule && typeof json.reportSchedule === 'object') {
+        reportSchedule = {
+          enabled: Boolean(json.reportSchedule.enabled),
+          day: String(json.reportSchedule.day || 'LAST'),
+        };
       }
       transactions = json.data;
       saveTransactions();
@@ -3107,6 +3152,15 @@
       if (!btn) return;
       handleRemoveReportRecipient(btn.dataset.removeRecipient);
     });
+    el.toggleAutoReportSwitch.addEventListener('change', persistAutoReportSchedule);
+    el.autoReportDaySelect.addEventListener('change', () => {
+      if (el.toggleAutoReportSwitch.checked) {
+        persistAutoReportSchedule();
+      } else {
+        reportSchedule = { enabled: false, day: el.autoReportDaySelect.value || 'LAST' };
+        renderAutoReportScheduleUI();
+      }
+    });
     el.btnSendMonthlyReport.addEventListener('click', async () => {
       if (!sheetsUrl || !session || !session.token) return;
       showLoading('Đang gửi email tổng kết tháng...');
@@ -3116,19 +3170,6 @@
         showToast(json.message || 'Đã gửi báo cáo tổng kết về Gmail!', 'success');
       } catch (err) {
         showToast((err && err.message) || 'Lỗi gửi báo cáo tổng kết.', 'error');
-      } finally {
-        hideLoading();
-      }
-    });
-    el.btnEnableMonthlyTrigger.addEventListener('click', async () => {
-      if (!sheetsUrl || !session || !session.token) return;
-      showLoading('Đang cài lịch gửi báo cáo hàng tháng...');
-      try {
-        const json = await apiPost({ action: 'enable_monthly_trigger', token: session.token });
-        if (!json || !json.ok) throw new Error((json && json.error) || 'Không cài được lịch tự động');
-        showToast(json.message || 'Đã bật tự động gửi báo cáo ngày 1 hàng tháng!', 'success');
-      } catch (err) {
-        showToast((err && err.message) || 'Lỗi cài lịch tự động.', 'error');
       } finally {
         hideLoading();
       }
