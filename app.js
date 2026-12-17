@@ -212,7 +212,8 @@
     btnInstallPwa: document.getElementById('btnInstallPwa'),
     btnPrintFullStatement: document.getElementById('btnPrintFullStatement'),
     reportRecipientsInput: document.getElementById('reportRecipientsInput'),
-    btnSaveReportRecipients: document.getElementById('btnSaveReportRecipients'),
+    btnAddReportRecipient: document.getElementById('btnAddReportRecipient'),
+    reportRecipientsChips: document.getElementById('reportRecipientsChips'),
     btnSendMonthlyReport: document.getElementById('btnSendMonthlyReport'),
     btnEnableMonthlyTrigger: document.getElementById('btnEnableMonthlyTrigger'),
     pwaInstallHint: document.getElementById('pwaInstallHint'),
@@ -253,6 +254,62 @@
   function saveGoalsConfig(nextCfg) {
     goalsConfig = nextCfg;
     localStorage.setItem(GOALS_STORAGE_KEY, JSON.stringify(goalsConfig));
+  }
+
+  function renderReportRecipientsChips() {
+    if (!el.reportRecipientsChips) return;
+    if (!reportRecipients.length) {
+      el.reportRecipientsChips.innerHTML = `<span class="form-hint" style="margin-top:0;">Chưa có email nào (mặc định gửi về Gmail chủ).</span>`;
+      return;
+    }
+    el.reportRecipientsChips.innerHTML = reportRecipients.map((em) => `
+      <span class="email-chip-item">
+        <span class="email-chip-text">${escapeHtml(em)}</span>
+        <button type="button" class="email-chip-remove" data-remove-recipient="${escapeHtml(em)}" title="Xóa ${escapeHtml(em)}" aria-label="Xóa ${escapeHtml(em)}">&times;</button>
+      </span>
+    `).join('');
+  }
+
+  async function persistReportRecipients(nextList, successMsg) {
+    if (!sheetsUrl || !session || !session.token) return;
+    showLoading('Đang cập nhật danh sách email...');
+    try {
+      const json = await apiPost({ action: 'save_report_recipients', token: session.token, recipients: nextList });
+      if (!json || !json.ok) throw new Error((json && json.error) || 'Lưu danh sách thất bại');
+      reportRecipients = Array.isArray(json.reportRecipients) ? json.reportRecipients : nextList;
+      renderReportRecipientsChips();
+      showToast(successMsg || json.message || 'Đã cập nhật danh sách email!', 'success');
+    } catch (err) {
+      showToast((err && err.message) || 'Lỗi lưu danh sách email.', 'error');
+    } finally {
+      hideLoading();
+    }
+  }
+
+  async function handleAddReportRecipient() {
+    const email = (el.reportRecipientsInput.value || '').trim().toLowerCase();
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      showToast('Vui lòng nhập địa chỉ Gmail hợp lệ.', 'error');
+      el.reportRecipientsInput.focus();
+      return;
+    }
+    if (reportRecipients.includes(email)) {
+      showToast('Gmail này đã có trong danh sách.', 'error');
+      el.reportRecipientsInput.value = '';
+      return;
+    }
+    const nextList = [...reportRecipients, email];
+    el.reportRecipientsInput.value = '';
+    await persistReportRecipients(nextList, `Đã thêm ${email} vào danh sách nhận báo cáo!`);
+  }
+
+  async function handleRemoveReportRecipient(email) {
+    if (reportRecipients.length <= 1) {
+      showToast('Cần giữ ít nhất 1 email nhận báo cáo.', 'error');
+      return;
+    }
+    const nextList = reportRecipients.filter((em) => em !== email);
+    await persistReportRecipients(nextList, `Đã xóa ${email} khỏi danh sách nhận báo cáo.`);
   }
 
   function applyTheme(theme) {
@@ -490,9 +547,10 @@
     el.ownerDataSettingsCard.classList.toggle('hidden', !isOwnerUser);
     if (isOwnerUser) {
       el.currentOwnerEmailLabel.textContent = `Hiện tại: ${session.user.email || ''}`;
-      el.reportRecipientsInput.value = reportRecipients.length
-        ? reportRecipients.join(', ')
-        : (session.user.email || '');
+      if (!reportRecipients.length && session.user.email) {
+        reportRecipients = [session.user.email];
+      }
+      renderReportRecipientsChips();
     }
 
     const dev = getBiometricDeviceInfo();
@@ -3037,21 +3095,17 @@
       el.depositSource.value = btn.dataset.sourceTag;
       el.depositSource.focus();
     });
-    el.btnSaveReportRecipients.addEventListener('click', async () => {
-      if (!sheetsUrl || !session || !session.token) return;
-      const raw = (el.reportRecipientsInput.value || '').trim();
-      showLoading('Đang lưu danh sách email nhận báo cáo...');
-      try {
-        const json = await apiPost({ action: 'save_report_recipients', token: session.token, recipients: raw });
-        if (!json || !json.ok) throw new Error((json && json.error) || 'Lưu danh sách thất bại');
-        reportRecipients = Array.isArray(json.reportRecipients) ? json.reportRecipients : [];
-        el.reportRecipientsInput.value = reportRecipients.join(', ');
-        showToast(json.message || 'Đã lưu danh sách email nhận báo cáo!', 'success');
-      } catch (err) {
-        showToast((err && err.message) || 'Lỗi lưu danh sách email.', 'error');
-      } finally {
-        hideLoading();
+    el.btnAddReportRecipient.addEventListener('click', handleAddReportRecipient);
+    el.reportRecipientsInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        handleAddReportRecipient();
       }
+    });
+    el.reportRecipientsChips.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-remove-recipient]');
+      if (!btn) return;
+      handleRemoveReportRecipient(btn.dataset.removeRecipient);
     });
     el.btnSendMonthlyReport.addEventListener('click', async () => {
       if (!sheetsUrl || !session || !session.token) return;

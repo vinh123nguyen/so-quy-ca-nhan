@@ -192,11 +192,10 @@
       <div class="header-bg-pattern" aria-hidden="true"></div>
       <div class="header-top">
         <div class="header-left">
-          <button type="button" class="ios-back-btn hidden" id="btnHeaderBack" data-nav="home" aria-label="Quay lại Màn hình chính">
+          <button type="button" class="ios-back-btn hidden" id="btnHeaderBack" data-nav="home" title="Quay lại Trang chủ" aria-label="Quay lại Màn hình chính">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
               <polyline points="15 18 9 12 15 6"/>
             </svg>
-            <span>Trang chủ</span>
           </button>
           <div class="brand" id="headerBrand">
           <div class="brand-logo" aria-hidden="true">
@@ -934,16 +933,16 @@
               <span class="data-group-label">Báo cáo tổng kết qua Gmail</span>
               <div class="owner-settings-row" style="margin-bottom:8px;">
                 <input
-                  type="text"
+                  type="email"
                   id="reportRecipientsInput"
                   class="form-input owner-email-input"
-                  placeholder="mail1@gmail.com, mail2@gmail.com"
+                  placeholder="Nhập Gmail nhận báo cáo..."
                   autocomplete="off"
                 />
-                <button type="button" class="btn-change-owner" id="btnSaveReportRecipients">Lưu mail</button>
+                <button type="button" class="btn-change-owner" id="btnAddReportRecipient">+ Thêm</button>
               </div>
-              <span class="form-hint" style="margin-bottom:8px;">Nhập nhiều Gmail cách nhau bằng dấu phẩy (,). Mặc định gửi về Gmail chủ.</span>
-              <div class="sheets-btn-row">
+              <div class="email-chips-list" id="reportRecipientsChips"></div>
+              <div class="sheets-btn-row" style="margin-top:10px;">
                 <button type="button" class="btn-sheets-primary" id="btnSendMonthlyReport">Gửi báo cáo tháng ngay</button>
                 <button type="button" class="btn-sheets-secondary" id="btnEnableMonthlyTrigger">Bật gửi tự động mùng 1</button>
               </div>

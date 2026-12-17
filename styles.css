@@ -100,17 +100,16 @@ body {
 }
 
 .ios-back-btn {
+  width: 38px;
+  height: 38px;
+  padding: 0;
   display: inline-flex;
   align-items: center;
-  gap: 3px;
-  padding: 6px 12px 6px 6px;
-  border-radius: 999px;
+  justify-content: center;
+  border-radius: 50%;
   border: 1px solid rgba(255, 255, 255, 0.25);
   background: rgba(255, 255, 255, 0.14);
   color: #ffffff;
-  font-family: inherit;
-  font-size: 13.5px;
-  font-weight: 700;
   cursor: pointer;
   transition: background 0.15s ease, transform 0.12s ease;
 }
@@ -2847,6 +2846,66 @@ body {
 
 .btn-seed-inline:hover {
   background: var(--vcb-lime-soft);
+}
+
+.email-chips-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  min-height: 28px;
+}
+
+.email-chip-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 8px 6px 11px;
+  border-radius: 999px;
+  background: var(--vcb-lime-soft);
+  border: 1px solid rgba(0, 104, 55, 0.22);
+  color: var(--vcb-primary);
+  font-size: 12px;
+  font-weight: 700;
+  max-width: 100%;
+}
+
+.email-chip-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.email-chip-remove {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: none;
+  background: rgba(0, 104, 55, 0.14);
+  color: var(--vcb-primary);
+  font-size: 14px;
+  line-height: 1;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+
+.email-chip-remove:hover {
+  background: var(--vcb-danger);
+  color: #ffffff;
+}
+
+[data-theme='dark'] .email-chip-item {
+  color: #9be89d;
+  border-color: var(--vcb-border);
+}
+
+[data-theme='dark'] .email-chip-remove {
+  background: rgba(255, 255, 255, 0.12);
+  color: #e6f3ec;
 }
 
 /* ==================== ADMIN SUB-TABS & LOGIN HISTORY ==================== */
