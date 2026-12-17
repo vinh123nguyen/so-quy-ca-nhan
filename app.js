@@ -25,6 +25,7 @@
   // App State
   let transactions = loadTransactions();
   let goalsConfig = loadGoalsConfig();
+  let reportRecipients = [];
   let deferredPwaPrompt = null;
   let sheetsUrl = loadSheetsUrl();
   let googleClientId = loadGoogleClientId();
@@ -210,6 +211,8 @@
     btnSaveGoals: document.getElementById('btnSaveGoals'),
     btnInstallPwa: document.getElementById('btnInstallPwa'),
     btnPrintFullStatement: document.getElementById('btnPrintFullStatement'),
+    reportRecipientsInput: document.getElementById('reportRecipientsInput'),
+    btnSaveReportRecipients: document.getElementById('btnSaveReportRecipients'),
     btnSendMonthlyReport: document.getElementById('btnSendMonthlyReport'),
     btnEnableMonthlyTrigger: document.getElementById('btnEnableMonthlyTrigger'),
     pwaInstallHint: document.getElementById('pwaInstallHint'),
@@ -487,6 +490,9 @@
     el.ownerDataSettingsCard.classList.toggle('hidden', !isOwnerUser);
     if (isOwnerUser) {
       el.currentOwnerEmailLabel.textContent = `Hiện tại: ${session.user.email || ''}`;
+      el.reportRecipientsInput.value = reportRecipients.length
+        ? reportRecipients.join(', ')
+        : (session.user.email || '');
     }
 
     const dev = getBiometricDeviceInfo();
@@ -1126,6 +1132,9 @@
           goalAmount: Number(json.goals.goalAmount) || 0,
           monthlyWithdrawLimit: Number(json.goals.monthlyWithdrawLimit) || 0,
         });
+      }
+      if (Array.isArray(json.reportRecipients)) {
+        reportRecipients = json.reportRecipients;
       }
       transactions = json.data;
       saveTransactions();
@@ -3027,6 +3036,22 @@
       if (!btn) return;
       el.depositSource.value = btn.dataset.sourceTag;
       el.depositSource.focus();
+    });
+    el.btnSaveReportRecipients.addEventListener('click', async () => {
+      if (!sheetsUrl || !session || !session.token) return;
+      const raw = (el.reportRecipientsInput.value || '').trim();
+      showLoading('Đang lưu danh sách email nhận báo cáo...');
+      try {
+        const json = await apiPost({ action: 'save_report_recipients', token: session.token, recipients: raw });
+        if (!json || !json.ok) throw new Error((json && json.error) || 'Lưu danh sách thất bại');
+        reportRecipients = Array.isArray(json.reportRecipients) ? json.reportRecipients : [];
+        el.reportRecipientsInput.value = reportRecipients.join(', ');
+        showToast(json.message || 'Đã lưu danh sách email nhận báo cáo!', 'success');
+      } catch (err) {
+        showToast((err && err.message) || 'Lỗi lưu danh sách email.', 'error');
+      } finally {
+        hideLoading();
+      }
     });
     el.btnSendMonthlyReport.addEventListener('click', async () => {
       if (!sheetsUrl || !session || !session.token) return;

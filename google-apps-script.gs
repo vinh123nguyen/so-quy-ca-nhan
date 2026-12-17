@@ -146,6 +146,35 @@ function saveGoalsConfigProp(cfg) {
   return clean;
 }
 
+function readReportRecipients() {
+  try {
+    const raw = PropertiesService.getScriptProperties().getProperty('REPORT_RECIPIENTS');
+    if (raw) {
+      const arr = JSON.parse(raw);
+      if (Array.isArray(arr) && arr.length > 0) return arr;
+    }
+  } catch (e) {}
+  return [getOwnerEmail()];
+}
+
+function saveReportRecipients(rawList) {
+  const tokens = Array.isArray(rawList)
+    ? rawList
+    : String(rawList || '').split(/[,;\n\r]+/);
+  const unique = [];
+  for (let i = 0; i < tokens.length; i++) {
+    const em = String(tokens[i] || '').trim().toLowerCase();
+    if (isValidEmail(em) && unique.indexOf(em) === -1) {
+      unique.push(em);
+    }
+  }
+  if (unique.length === 0) {
+    unique.push(getOwnerEmail());
+  }
+  PropertiesService.getScriptProperties().setProperty('REPORT_RECIPIENTS', JSON.stringify(unique));
+  return unique;
+}
+
 function getOrCreateUserSheet() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   let sheet = ss.getSheetByName(USER_SHEET_NAME);
@@ -605,6 +634,7 @@ function doGet(e) {
       user: toPublicUser(user),
       data: getTransactionsForUser(user),
       goals: readGoalsConfig(),
+      reportRecipients: user.isOwner ? readReportRecipients() : [],
     });
   } catch (err) {
     return jsonOutput({ ok: false, error: String(err) });
@@ -825,6 +855,15 @@ function doPost(e) {
       }
       const saved = saveGoalsConfigProp(payload.goals || {});
       return jsonOutput({ ok: true, goals: saved });
+    }
+
+    // Lưu danh sách email nhận báo cáo tổng kết tháng (chỉ Chủ hệ thống)
+    if (action === 'save_report_recipients') {
+      if (!user.isOwner) {
+        return jsonOutput({ ok: false, error: 'Chỉ Chủ hệ thống mới được cài đặt danh sách mail nhận báo cáo.' });
+      }
+      const savedList = saveReportRecipients(payload.recipients || '');
+      return jsonOutput({ ok: true, reportRecipients: savedList, message: 'Đã lưu ' + savedList.length + ' email nhận báo cáo tổng kết!' });
     }
 
     // Gửi email tổng kết tháng về Gmail Chủ hệ thống (chỉ Chủ hệ thống)
@@ -1117,12 +1156,13 @@ function sendMonthlySummaryEmail(targetYearMonth) {
       }).join('')
     : '<li style="color:#666;">Không có khoản rút nào trong tháng.</li>';
 
-  const ownerEmail = getOwnerEmail();
+  const recipients = readReportRecipients();
+  const toHeader = recipients.join(', ');
   const balance = totalDep - totalWdr;
   const monthNet = monthDep - monthWdr;
 
   MailApp.sendEmail({
-    to: ownerEmail,
+    to: toHeader,
     subject: '[Sổ Quỹ] Báo cáo tổng kết ' + label,
     htmlBody: '<div style="font-family:Arial,sans-serif;max-width:520px;padding:22px;border:1px solid #e3ebe6;border-radius:16px;background:#ffffff;color:#10241b;">'
       + '<h2 style="color:#006837;margin-top:0;">Báo cáo Tổng kết ' + label + '</h2>'
@@ -1138,7 +1178,7 @@ function sendMonthlySummaryEmail(targetYearMonth) {
       + '</div>',
   });
 
-  return { to: ownerEmail, label: label };
+  return { to: toHeader, label: label };
 }
 
 function runScheduledMonthlyReport() {

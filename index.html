@@ -932,6 +932,17 @@
 
             <div class="data-actions-group">
               <span class="data-group-label">Báo cáo tổng kết qua Gmail</span>
+              <div class="owner-settings-row" style="margin-bottom:8px;">
+                <input
+                  type="text"
+                  id="reportRecipientsInput"
+                  class="form-input owner-email-input"
+                  placeholder="mail1@gmail.com, mail2@gmail.com"
+                  autocomplete="off"
+                />
+                <button type="button" class="btn-change-owner" id="btnSaveReportRecipients">Lưu mail</button>
+              </div>
+              <span class="form-hint" style="margin-bottom:8px;">Nhập nhiều Gmail cách nhau bằng dấu phẩy (,). Mặc định gửi về Gmail chủ.</span>
               <div class="sheets-btn-row">
                 <button type="button" class="btn-sheets-primary" id="btnSendMonthlyReport">Gửi báo cáo tháng ngay</button>
                 <button type="button" class="btn-sheets-secondary" id="btnEnableMonthlyTrigger">Bật gửi tự động mùng 1</button>
