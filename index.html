@@ -16,6 +16,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="styles.css" />
   <script src="https://accounts.google.com/gsi/client" async defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js" async defer></script>
 </head>
 <body>
   <!-- ==================== LOGIN OVERLAY ==================== -->
@@ -47,6 +48,13 @@
       </div>
 
       <form class="login-form" id="loginForm" novalidate>
+        <div class="login-invite-banner hidden" id="loginInviteBanner">
+          <div class="login-invite-title" id="loginInviteTitle">Lời mời tham gia Sổ Quỹ chung</div>
+          <p class="login-invite-desc" id="loginInviteDesc">
+            Đăng nhập bằng Google hoặc nhập Gmail bên dưới để gửi yêu cầu tham gia tiết kiệm chung.
+          </p>
+        </div>
+
         <!-- Step 1: Sign in with Google OR Biometric OR Enter Gmail -->
         <div id="loginStepEmail">
           <div class="biometric-login-wrap hidden" id="biometricLoginWrap">
@@ -683,12 +691,25 @@
             <h1 class="banner-title">Quản lý User &amp; Quyền</h1>
             <p class="banner-sub">Chỉ Admin mới thấy màn hình này. Xóa user sẽ đá khỏi hệ thống ngay.</p>
           </div>
-          <button type="button" class="btn-refresh-users" id="btnRefreshUsers" title="Tải lại danh sách">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-              <polyline points="23 4 23 10 17 10"/>
-              <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>
-            </svg>
-          </button>
+          <div style="display:flex;align-items:center;gap:8px;flex-shrink:0;">
+            <button type="button" class="btn-refresh-users hidden" id="btnOpenQrFromUsers" title="Mã QR mời tham gia" aria-label="Mã QR mời tham gia">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="3" width="7" height="7" rx="1"/>
+                <rect x="14" y="3" width="7" height="7" rx="1"/>
+                <rect x="3" y="14" width="7" height="7" rx="1"/>
+                <path d="M14 14h3v3h-3z"/>
+                <path d="M17 17h4v4h-4z"/>
+                <path d="M14 20h1"/>
+                <path d="M20 14h1"/>
+              </svg>
+            </button>
+            <button type="button" class="btn-refresh-users" id="btnRefreshUsers" title="Tải lại danh sách">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="23 4 23 10 17 10"/>
+                <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>
+              </svg>
+            </button>
+          </div>
         </div>
 
         <div class="admin-subtabs" role="tablist">
@@ -756,6 +777,22 @@
             <p class="bio-setting-note" id="bioSettingNote">
               Khi bật, lần sau mở app hoặc đăng xuất bạn chỉ cần quét sinh trắc học để vào thẳng mà không cần đăng nhập lại.
             </p>
+
+            <div class="auto-report-schedule-box" style="margin-top:12px;">
+              <div class="auto-report-day-row">
+                <label for="autoLogoutSelect" class="form-label" style="margin-bottom:0;">Tự đăng xuất khi không thao tác</label>
+                <select id="autoLogoutSelect" class="filter-select auto-report-day-select">
+                  <option value="3">Sau 3 phút</option>
+                  <option value="5" selected>Sau 5 phút (Mặc định)</option>
+                  <option value="10">Sau 10 phút</option>
+                  <option value="15">Sau 15 phút</option>
+                  <option value="30">Sau 30 phút</option>
+                </select>
+              </div>
+              <p class="form-hint" style="margin-top:6px;">
+                Tự động đăng xuất ngay khi đóng tab / tắt máy hoặc không thao tác quá thời gian trên.
+              </p>
+            </div>
           </div>
 
           <div class="section-card hidden" id="pcSettingsInfoCard">
@@ -831,6 +868,35 @@
             <p class="bio-setting-note" id="pwaInstallHint" style="margin-top:10px;">
               Cài thành App toàn màn hình không có thanh địa chỉ trình duyệt (iPhone: bấm nút Chia sẻ → Thêm vào MH chính).
             </p>
+          </div>
+
+          <!-- 1D. Invite Members via QR Code (Owner / editUsers) -->
+          <div class="section-card hidden" id="inviteQrSettingsCard">
+            <div class="section-header">
+              <h2 class="section-title">Mời tham gia tiết kiệm chung</h2>
+            </div>
+            <p class="bio-setting-note" style="margin-bottom:12px;">
+              Tạo <strong>Mã QR</strong> hoặc gửi link mời để bạn bè / người thân quét mã tham gia Sổ Quỹ chung (Chủ quỹ sẽ duyệt quyền qua Gmail).
+            </p>
+            <div class="data-btn-grid">
+              <button type="button" class="data-action-btn data-excel" id="btnShowInviteQr">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="3" y="3" width="7" height="7" rx="1"/>
+                  <rect x="14" y="3" width="7" height="7" rx="1"/>
+                  <rect x="3" y="14" width="7" height="7" rx="1"/>
+                  <path d="M14 14h3v3h-3z"/>
+                  <path d="M17 17h4v4h-4z"/>
+                </svg>
+                <span>Hiện Mã QR mời</span>
+              </button>
+              <button type="button" class="data-action-btn data-txt" id="btnCopyInviteLinkQuick">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
+                  <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
+                </svg>
+                <span>Sao chép Link mời</span>
+              </button>
+            </div>
           </div>
 
           <!-- 2. Owner Account Settings (Owner only) -->
@@ -1048,6 +1114,26 @@
         <button type="button" class="btn-secondary" id="btnCancelDelete">Hủy</button>
         <button type="button" class="btn-danger" id="btnConfirmDelete">Xóa giao dịch</button>
       </div>
+    </div>
+  </div>
+
+  <!-- QR Invite Modal -->
+  <div class="modal-backdrop hidden" id="qrInviteModal" role="dialog" aria-modal="true" aria-labelledby="qrInviteModalTitle">
+    <div class="modal-card qr-modal-card">
+      <h3 class="modal-title" id="qrInviteModalTitle">Mã QR mời tham gia Sổ Quỹ</h3>
+      <p class="modal-desc" style="margin-bottom:12px;">
+        Đưa người thân / bạn bè quét mã này để vào đăng ký tham gia quỹ chung.
+      </p>
+      <div class="qr-canvas-box">
+        <canvas id="qrInviteCanvas" width="240" height="240"></canvas>
+        <img id="qrInviteFallbackImg" class="hidden" alt="Mã QR mời tham gia Sổ Quỹ" width="220" height="220" />
+      </div>
+      <div class="qr-link-preview" id="qrInviteLinkText"></div>
+      <div class="qr-modal-actions">
+        <button type="button" class="btn-sheets-primary" id="btnDownloadQrPng">Tải ảnh QR</button>
+        <button type="button" class="btn-sheets-secondary" id="btnShareInviteQr">Chia sẻ / Copy</button>
+      </div>
+      <button type="button" class="btn-secondary qr-close-btn" id="btnCloseQrModal">Đóng</button>
     </div>
   </div>
 

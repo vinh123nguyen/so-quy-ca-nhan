@@ -5,6 +5,9 @@
   const SHEETS_URL_KEY = 'vcb_digibank_sheets_url_v1';
   const GOOGLE_CLIENT_ID_KEY = 'vcb_digibank_google_client_id_v1';
   const SESSION_KEY = 'vcb_digibank_session_v1';
+  const LAST_ACTIVE_KEY = 'vcb_digibank_last_active_v1';
+  const AUTO_LOGOUT_MINUTES_KEY = 'vcb_digibank_auto_logout_min_v1';
+  const DEFAULT_AUTO_LOGOUT_MINUTES = 5;
   const BIO_STORAGE_KEY = 'vcb_digibank_biometric_v1';
   const GOALS_STORAGE_KEY = 'vcb_digibank_goals_v1';
   const THEME_STORAGE_KEY = 'vcb_digibank_theme_v1';
@@ -30,6 +33,10 @@
   let deferredPwaPrompt = null;
   let sheetsUrl = loadSheetsUrl();
   let googleClientId = loadGoogleClientId();
+  let autoLogoutMinutes = loadAutoLogoutMinutes();
+  let lastActiveAt = Date.now();
+  let lastActivityWriteAt = 0;
+  let idleCheckTimer = null;
   let session = loadSession(); // { token, user: { email, fullName, canView, canAdd, canDelete, isAdmin }, offline?: boolean }
   let pendingLoginEmail = '';
   let managedUsers = [];
@@ -54,6 +61,9 @@
     btnLoginSettings: document.getElementById('btnLoginSettings'),
     appShell: document.getElementById('appShell'),
     loginForm: document.getElementById('loginForm'),
+    loginInviteBanner: document.getElementById('loginInviteBanner'),
+    loginInviteTitle: document.getElementById('loginInviteTitle'),
+    loginInviteDesc: document.getElementById('loginInviteDesc'),
     loginStepEmail: document.getElementById('loginStepEmail'),
     loginStepOtp: document.getElementById('loginStepOtp'),
     loginStepRequest: document.getElementById('loginStepRequest'),
@@ -90,6 +100,7 @@
     btnLogout: document.getElementById('btnLogout'),
     accountUserLabel: document.getElementById('accountUserLabel'),
     accountRoleBadge: document.getElementById('accountRoleBadge'),
+    btnOpenQrFromUsers: document.getElementById('btnOpenQrFromUsers'),
     btnRefreshUsers: document.getElementById('btnRefreshUsers'),
     tabBtnUsers: document.getElementById('tabBtnUsers'),
     tabBtnLoginHistory: document.getElementById('tabBtnLoginHistory'),
@@ -203,8 +214,19 @@
     bioFingerprintStatus: document.getElementById('bioFingerprintStatus'),
     bioFaceStatus: document.getElementById('bioFaceStatus'),
     bioSettingNote: document.getElementById('bioSettingNote'),
+    autoLogoutSelect: document.getElementById('autoLogoutSelect'),
     goalSettingsCard: document.getElementById('goalSettingsCard'),
     appUtilsSettingsCard: document.getElementById('appUtilsSettingsCard'),
+    inviteQrSettingsCard: document.getElementById('inviteQrSettingsCard'),
+    btnShowInviteQr: document.getElementById('btnShowInviteQr'),
+    btnCopyInviteLinkQuick: document.getElementById('btnCopyInviteLinkQuick'),
+    qrInviteModal: document.getElementById('qrInviteModal'),
+    qrInviteCanvas: document.getElementById('qrInviteCanvas'),
+    qrInviteFallbackImg: document.getElementById('qrInviteFallbackImg'),
+    qrInviteLinkText: document.getElementById('qrInviteLinkText'),
+    btnDownloadQrPng: document.getElementById('btnDownloadQrPng'),
+    btnShareInviteQr: document.getElementById('btnShareInviteQr'),
+    btnCloseQrModal: document.getElementById('btnCloseQrModal'),
     toggleDarkModeSwitch: document.getElementById('toggleDarkModeSwitch'),
     darkModeStatus: document.getElementById('darkModeStatus'),
     goalNameInput: document.getElementById('goalNameInput'),
@@ -459,12 +481,54 @@
     }
   }
 
+  function loadAutoLogoutMinutes() {
+    try {
+      const val = Number(localStorage.getItem(AUTO_LOGOUT_MINUTES_KEY));
+      return [3, 5, 10, 15, 30].includes(val) ? val : DEFAULT_AUTO_LOGOUT_MINUTES;
+    } catch {
+      return DEFAULT_AUTO_LOGOUT_MINUTES;
+    }
+  }
+
+  function saveAutoLogoutMinutes(minutes) {
+    const val = [3, 5, 10, 15, 30].includes(Number(minutes)) ? Number(minutes) : DEFAULT_AUTO_LOGOUT_MINUTES;
+    autoLogoutMinutes = val;
+    try {
+      localStorage.setItem(AUTO_LOGOUT_MINUTES_KEY, String(val));
+    } catch {}
+    touchUserActivity(true);
+  }
+
+  function touchUserActivity(force = false) {
+    const now = Date.now();
+    lastActiveAt = now;
+    if (force || now - lastActivityWriteAt >= 5000) {
+      lastActivityWriteAt = now;
+      try {
+        sessionStorage.setItem(LAST_ACTIVE_KEY, String(now));
+      } catch {}
+    }
+  }
+
   function loadSession() {
     try {
-      const raw = localStorage.getItem(SESSION_KEY);
+      // Xóa phiên cũ từng lưu trong localStorage (nâng cấp sang sessionStorage)
+      localStorage.removeItem(SESSION_KEY);
+      const raw = sessionStorage.getItem(SESSION_KEY);
       if (!raw) return null;
       const parsed = JSON.parse(raw);
-      return parsed && parsed.user ? parsed : null;
+      if (!parsed || !parsed.user) return null;
+
+      // Kiểm tra nếu phiên đã vượt quá thời gian tự động đăng xuất
+      const lastRaw = Number(sessionStorage.getItem(LAST_ACTIVE_KEY) || 0);
+      const limitMs = autoLogoutMinutes * 60 * 1000;
+      if (lastRaw > 0 && Date.now() - lastRaw >= limitMs) {
+        sessionStorage.removeItem(SESSION_KEY);
+        sessionStorage.removeItem(LAST_ACTIVE_KEY);
+        return null;
+      }
+      lastActiveAt = lastRaw > 0 ? lastRaw : Date.now();
+      return parsed;
     } catch {
       return null;
     }
@@ -472,15 +536,65 @@
 
   function saveSession(nextSession) {
     session = nextSession;
+    try {
+      localStorage.removeItem(SESSION_KEY);
+    } catch {}
     if (session) {
-      localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+      sessionStorage.setItem(SESSION_KEY, JSON.stringify(session));
+      touchUserActivity(true);
       // Nếu thiết bị đã bật vân tay cho đúng email này, cập nhật lại token/user mới nhất
       const bio = loadBiometricRecord();
       if (bio && session.user && bio.email === session.user.email && !session.offline && session.token) {
         saveBiometricRecord({ ...bio, token: session.token, user: session.user });
       }
     } else {
-      localStorage.removeItem(SESSION_KEY);
+      sessionStorage.removeItem(SESSION_KEY);
+      sessionStorage.removeItem(LAST_ACTIVE_KEY);
+    }
+  }
+
+  function performAutoLogout() {
+    if (!session || !session.user) return;
+    const prevSession = session;
+    const bio = loadBiometricRecord();
+    const keepForBiometric = Boolean(bio && prevSession.user && bio.email === prevSession.user.email && !prevSession.offline);
+
+    if (sheetsUrl && prevSession.token && !prevSession.offline && !keepForBiometric) {
+      apiPost({ action: 'logout', token: prevSession.token }).catch(() => {});
+    }
+    saveSession(null);
+    showLoginScreen();
+    showToast(
+      keepForBiometric
+        ? `Tự động khóa sau ${autoLogoutMinutes} phút không thao tác — chạm Vân tay / Khuôn mặt để mở lại.`
+        : `Đã tự động đăng xuất sau ${autoLogoutMinutes} phút không thao tác.`,
+      'error'
+    );
+  }
+
+  function checkIdleTimeout() {
+    if (!session || !session.user) return;
+    let storedLast = lastActiveAt;
+    try {
+      const fromStorage = Number(sessionStorage.getItem(LAST_ACTIVE_KEY) || 0);
+      if (fromStorage > storedLast) storedLast = fromStorage;
+    } catch {}
+    if (Date.now() - storedLast >= autoLogoutMinutes * 60 * 1000) {
+      performAutoLogout();
+    }
+  }
+
+  function startIdleWatcher() {
+    stopIdleWatcher();
+    if (!session || !session.user) return;
+    touchUserActivity(true);
+    idleCheckTimer = setInterval(checkIdleTimeout, 15000);
+  }
+
+  function stopIdleWatcher() {
+    if (idleCheckTimer) {
+      clearInterval(idleCheckTimer);
+      idleCheckTimer = null;
     }
   }
 
@@ -579,8 +693,10 @@
 
     const isOwnerUser = Boolean(session && session.user && session.user.isOwner && !session.offline);
     const perms = getUserPerms();
+    const canInviteQr = Boolean((isOwnerUser || perms.editUsers) && session && !session.offline);
     el.goalSettingsCard.classList.toggle('hidden', !perms.manageGoals);
     el.appUtilsSettingsCard.classList.toggle('hidden', !perms.exportStatement);
+    if (el.inviteQrSettingsCard) el.inviteQrSettingsCard.classList.toggle('hidden', !canInviteQr);
     el.ownerSettingsCard.classList.toggle('hidden', !isOwnerUser);
     el.ownerSheetsSettingsCard.classList.toggle('hidden', !isOwnerUser);
     el.ownerDataSettingsCard.classList.toggle('hidden', !isOwnerUser);
@@ -594,16 +710,21 @@
       renderAutoReportScheduleUI();
     }
 
+    if (el.autoLogoutSelect) {
+      el.autoLogoutSelect.value = String(autoLogoutMinutes);
+    }
+
     const dev = getBiometricDeviceInfo();
+    el.bioSettingsCard.classList.remove('hidden');
+    el.pcSettingsInfoCard.classList.add('hidden');
     if (!dev.isMobile) {
-      el.bioSettingsCard.classList.add('hidden');
-      const hasAnyOtherCard = isOwnerUser || perms.manageGoals || perms.exportStatement;
-      el.pcSettingsInfoCard.classList.toggle('hidden', hasAnyOtherCard);
+      el.bioRowFingerprint.classList.add('hidden');
+      el.bioRowFaceId.classList.add('hidden');
+      el.bioSettingNote.textContent = 'Đăng nhập nhanh bằng Face ID / Vân tay chỉ hiển thị trên điện thoại (iOS / Android).';
       return;
     }
 
-    el.bioSettingsCard.classList.remove('hidden');
-    el.pcSettingsInfoCard.classList.add('hidden');
+    el.bioRowFaceId.classList.remove('hidden');
     // Trên iPhone chỉ hiện Khuôn mặt (Face ID); trên Android hiện tách riêng cả Vân tay & Khuôn mặt
     el.bioRowFingerprint.classList.toggle('hidden', dev.isIOS);
     el.bioFaceTitle.textContent = dev.isIOS ? 'Đăng nhập bằng Face ID (Khuôn mặt)' : 'Đăng nhập bằng Khuôn mặt';
@@ -954,7 +1075,10 @@
     }
 
     const isOwnerUser = Boolean(user && user.isOwner && !session.offline);
+    const canInviteQr = Boolean((isOwnerUser || perms.editUsers) && !session.offline);
     el.btnOpenDataInline.classList.toggle('hidden', !isOwnerUser);
+    if (el.btnOpenQrFromUsers) el.btnOpenQrFromUsers.classList.toggle('hidden', !canInviteQr);
+    if (el.inviteQrSettingsCard) el.inviteQrSettingsCard.classList.toggle('hidden', !canInviteQr);
     el.goalSettingsCard.classList.toggle('hidden', !perms.manageGoals);
     el.appUtilsSettingsCard.classList.toggle('hidden', !perms.exportStatement);
     el.btnPrintDepositStatement.classList.toggle('hidden', !perms.exportStatement);
@@ -987,6 +1111,7 @@
 
   function showLoginScreen() {
     stopSessionHeartbeat();
+    stopIdleWatcher();
     el.appShell.classList.add('hidden');
     el.loginShell.classList.remove('hidden');
     el.loginSheetsUrl.value = sheetsUrl;
@@ -1005,6 +1130,7 @@
     updateSheetsStatusUI();
     renderAll();
     startSessionHeartbeat();
+    startIdleWatcher();
   }
 
   function setLoginStep(step) {
@@ -2947,6 +3073,225 @@
     }, 2800);
   }
 
+  // ==================== INVITE QR CODE (SHARED SAVINGS) ====================
+  function buildInviteUrl() {
+    const base = location.protocol === 'file:'
+      ? 'https://so-quy-ca-nhan-tau.vercel.app/'
+      : `${location.origin}${location.pathname}`;
+    const url = new URL(base);
+    url.searchParams.set('join', '1');
+    const inviterName = (session && session.user && (session.user.fullName || session.user.email)) || '';
+    if (inviterName) {
+      url.searchParams.set('inviter', inviterName.slice(0, 50));
+    }
+    if (sheetsUrl && sheetsUrl !== DEFAULT_SHEETS_URL) {
+      url.searchParams.set('api', sheetsUrl);
+    }
+    return url.toString();
+  }
+
+  function drawRoundedRectPath(ctx, x, y, w, h, r) {
+    ctx.beginPath();
+    if (typeof ctx.roundRect === 'function') {
+      ctx.roundRect(x, y, w, h, r);
+    } else {
+      ctx.moveTo(x + r, y);
+      ctx.arcTo(x + w, y, x + w, y + h, r);
+      ctx.arcTo(x + w, y + h, x, y + h, r);
+      ctx.arcTo(x, y + h, x, y, r);
+      ctx.arcTo(x, y, x + w, y, r);
+      ctx.closePath();
+    }
+  }
+
+  function renderInviteQrToCanvas(inviteUrl) {
+    const canvas = el.qrInviteCanvas;
+    const fallbackImg = el.qrInviteFallbackImg;
+    if (!canvas) return false;
+
+    if (typeof window.qrcode === 'function') {
+      try {
+        const qr = window.qrcode(0, 'H');
+        qr.addData(inviteUrl);
+        qr.make();
+
+        const size = 240;
+        const padding = 14;
+        const count = qr.getModuleCount();
+        const cell = (size - padding * 2) / count;
+        const ctx = canvas.getContext('2d');
+        canvas.width = size;
+        canvas.height = size;
+
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, size, size);
+
+        ctx.fillStyle = '#005936';
+        for (let r = 0; r < count; r++) {
+          for (let c = 0; c < count; c++) {
+            if (qr.isDark(r, c)) {
+              const x = padding + c * cell;
+              const y = padding + r * cell;
+              ctx.fillRect(Math.floor(x), Math.floor(y), Math.ceil(cell), Math.ceil(cell));
+            }
+          }
+        }
+
+        // Badge nhỏ màu xanh giữa QR (an toàn với mức sửa lỗi H = 30%)
+        const badgeSize = 44;
+        const bx = (size - badgeSize) / 2;
+        const by = (size - badgeSize) / 2;
+        ctx.fillStyle = '#ffffff';
+        drawRoundedRectPath(ctx, bx - 4, by - 4, badgeSize + 8, badgeSize + 8, 12);
+        ctx.fill();
+
+        ctx.fillStyle = '#006837';
+        drawRoundedRectPath(ctx, bx, by, badgeSize, badgeSize, 10);
+        ctx.fill();
+
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '800 13px "Be Vietnam Pro", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('QUỸ', size / 2, size / 2 + 1);
+
+        canvas.classList.remove('hidden');
+        if (fallbackImg) fallbackImg.classList.add('hidden');
+        return true;
+      } catch {
+        // Fallback below
+      }
+    }
+
+    if (fallbackImg) {
+      fallbackImg.src = `https://api.qrserver.com/v1/create-qr-code/?size=240x240&margin=10&color=005936&bgcolor=ffffff&data=${encodeURIComponent(inviteUrl)}`;
+      fallbackImg.classList.remove('hidden');
+      canvas.classList.add('hidden');
+    }
+    return false;
+  }
+
+  function openQrInviteModal() {
+    const inviteUrl = buildInviteUrl();
+    if (el.qrInviteLinkText) el.qrInviteLinkText.textContent = inviteUrl;
+    renderInviteQrToCanvas(inviteUrl);
+    if (el.qrInviteModal) el.qrInviteModal.classList.remove('hidden');
+  }
+
+  function closeQrInviteModal() {
+    if (el.qrInviteModal) el.qrInviteModal.classList.add('hidden');
+  }
+
+  function downloadInviteQrPng() {
+    const inviteUrl = buildInviteUrl();
+    const ok = renderInviteQrToCanvas(inviteUrl);
+    if (!ok) {
+      showToast('Chưa tải xong thư viện tạo ảnh QR, bạn hãy chụp màn hình hoặc bấm Chia sẻ / Copy nhé.', 'error');
+      return;
+    }
+
+    // Tạo ảnh thẻ mời gọn đẹp để gửi Zalo / Messenger
+    const card = document.createElement('canvas');
+    card.width = 420;
+    card.height = 510;
+    const ctx = card.getContext('2d');
+
+    const grad = ctx.createLinearGradient(0, 0, 420, 510);
+    grad.addColorStop(0, '#005936');
+    grad.addColorStop(1, '#0b7a44');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 420, 510);
+
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '800 22px "Be Vietnam Pro", Arial, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('SỔ QUỸ TIẾT KIỆM CHUNG', 210, 52);
+
+    const inviter = (session && session.user && (session.user.fullName || session.user.email)) || 'Chủ quỹ';
+    ctx.fillStyle = '#d9ff9e';
+    ctx.font = '600 13px "Be Vietnam Pro", Arial, sans-serif';
+    ctx.fillText(`Mời bởi: ${inviter}`, 210, 78);
+
+    ctx.fillStyle = '#ffffff';
+    drawRoundedRectPath(ctx, 66, 102, 288, 288, 22);
+    ctx.fill();
+
+    ctx.drawImage(el.qrInviteCanvas, 90, 126, 240, 240);
+
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '600 14px "Be Vietnam Pro", Arial, sans-serif';
+    ctx.fillText('Quét mã QR bằng Camera hoặc Zalo', 210, 434);
+    ctx.fillStyle = '#c8f0d8';
+    ctx.font = '500 12.5px "Be Vietnam Pro", Arial, sans-serif';
+    ctx.fillText('để đăng ký tham gia quỹ chung', 210, 458);
+
+    const link = document.createElement('a');
+    link.download = 'Ma-QR-Moi-So-Quy.png';
+    link.href = card.toDataURL('image/png');
+    link.click();
+    showToast('Đã tải ảnh Mã QR mời tham gia!', 'success');
+  }
+
+  async function copyOrShareInviteLink(preferShare = false) {
+    const inviteUrl = buildInviteUrl();
+    const inviter = (session && session.user && (session.user.fullName || session.user.email)) || 'mình';
+    if (preferShare && navigator.share) {
+      try {
+        await navigator.share({
+          title: 'Mời tham gia Sổ Quỹ chung',
+          text: `${inviter} mời bạn tham gia Sổ Quỹ tiết kiệm chung:`,
+          url: inviteUrl,
+        });
+        return;
+      } catch (err) {
+        if (err && err.name === 'AbortError') return;
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(inviteUrl);
+      showToast('Đã sao chép link mời tham gia!', 'success');
+    } catch {
+      const ta = document.createElement('textarea');
+      ta.value = inviteUrl;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+      showToast('Đã sao chép link mời tham gia!', 'success');
+    }
+  }
+
+  function handleIncomingInviteParams() {
+    try {
+      const params = new URLSearchParams(location.search);
+      if (params.get('join') !== '1') return;
+
+      const apiParam = (params.get('api') || '').trim();
+      if (apiParam && /^https:\/\/script\.google\.com\/macros\/s\//i.test(apiParam)) {
+        saveSheetsUrl(apiParam);
+      }
+
+      const inviter = (params.get('inviter') || '').trim();
+      if (el.loginInviteBanner) {
+        if (el.loginInviteTitle) {
+          el.loginInviteTitle.textContent = inviter
+            ? `${inviter} mời bạn tham gia Sổ Quỹ chung`
+            : 'Bạn được mời tham gia Sổ Quỹ chung';
+        }
+        if (el.loginInviteDesc) {
+          el.loginInviteDesc.textContent = 'Hãy đăng nhập bằng Google hoặc nhập Gmail bên dưới để gửi yêu cầu tham gia tiết kiệm chung.';
+        }
+        el.loginInviteBanner.classList.remove('hidden');
+      }
+
+      if (window.history && window.history.replaceState) {
+        window.history.replaceState({}, document.title, location.pathname);
+      }
+    } catch {}
+  }
+
   // ==================== CURRENCY CHIP SETUP ====================
   function setupCurrencyChips(chipsContainer, hiddenInput, suffixEl, quickAmtContainer, amountInput) {
     chipsContainer.addEventListener('click', (e) => {
@@ -3036,6 +3381,30 @@
     el.toggleFingerprintSwitch.addEventListener('change', () => handleToggleBiometricMode('fingerprint'));
     el.toggleFaceSwitch.addEventListener('change', () => handleToggleBiometricMode('face'));
     el.btnBiometricLogin.addEventListener('click', handleBiometricLogin);
+
+    if (el.autoLogoutSelect) {
+      el.autoLogoutSelect.value = String(autoLogoutMinutes);
+      el.autoLogoutSelect.addEventListener('change', () => {
+        saveAutoLogoutMinutes(el.autoLogoutSelect.value);
+        showToast(`Đã đặt tự động đăng xuất sau ${autoLogoutMinutes} phút không thao tác.`, 'success');
+      });
+    }
+
+    // Theo dõi thao tác người dùng & kiểm tra tự đăng xuất khi quay lại tab / mở khóa máy
+    const onUserActivity = () => {
+      if (session && session.user) touchUserActivity(false);
+    };
+    ['pointerdown', 'keydown', 'touchstart', 'scroll'].forEach((evt) => {
+      document.addEventListener(evt, onUserActivity, { passive: true });
+    });
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') {
+        checkIdleTimeout();
+      }
+    });
+    window.addEventListener('focus', () => {
+      checkIdleTimeout();
+    });
 
     // Login events
     el.btnLoginSettings.addEventListener('click', () => {
@@ -3199,6 +3568,19 @@
     el.btnPrintWithdrawStatement.addEventListener('click', () => printBankStatement('withdraw'));
     el.btnPrintFullStatement.addEventListener('click', () => printBankStatement('all'));
 
+    // Invite QR events
+    if (el.btnOpenQrFromUsers) el.btnOpenQrFromUsers.addEventListener('click', openQrInviteModal);
+    if (el.btnShowInviteQr) el.btnShowInviteQr.addEventListener('click', openQrInviteModal);
+    if (el.btnCopyInviteLinkQuick) el.btnCopyInviteLinkQuick.addEventListener('click', () => copyOrShareInviteLink(false));
+    if (el.btnDownloadQrPng) el.btnDownloadQrPng.addEventListener('click', downloadInviteQrPng);
+    if (el.btnShareInviteQr) el.btnShareInviteQr.addEventListener('click', () => copyOrShareInviteLink(true));
+    if (el.btnCloseQrModal) el.btnCloseQrModal.addEventListener('click', closeQrInviteModal);
+    if (el.qrInviteModal) {
+      el.qrInviteModal.addEventListener('click', (e) => {
+        if (e.target === el.qrInviteModal) closeQrInviteModal();
+      });
+    }
+
     window.addEventListener('beforeinstallprompt', (e) => {
       e.preventDefault();
       deferredPwaPrompt = e;
@@ -3229,6 +3611,8 @@
     el.deleteModal.addEventListener('click', (e) => {
       if (e.target === el.deleteModal) closeDeleteModal();
     });
+
+    handleIncomingInviteParams();
 
     if (session && session.user) {
       showAppScreen();
