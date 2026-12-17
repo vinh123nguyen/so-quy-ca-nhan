@@ -929,8 +929,21 @@
               </div>
             </div>
 
-            <div class="data-actions-group">
-              <span class="data-group-label">Báo cáo tổng kết qua Gmail</span>
+            <div class="data-actions-group" style="margin-bottom:0;">
+              <button type="button" class="btn-seed-inline" id="btnSeedDemo">
+                Tạo 6 giao dịch mẫu để thử nghiệm
+              </button>
+            </div>
+          </div>
+
+          <!-- 5. Monthly Gmail Summary Report (Owner only - separate card) -->
+          <div class="section-card hidden" id="ownerEmailReportCard">
+            <div class="section-header">
+              <h2 class="section-title">Báo cáo tổng kết qua Gmail</h2>
+            </div>
+
+            <div class="data-actions-group" style="margin-bottom:0;">
+              <span class="data-group-label">Danh sách Gmail nhận báo cáo</span>
               <div class="owner-settings-row" style="margin-bottom:8px;">
                 <input
                   type="email"
@@ -954,7 +967,7 @@
                 </label>
               </div>
 
-              <div class="owner-settings-row" style="margin-bottom:10px;">
+              <div class="owner-settings-row">
                 <select id="autoReportDaySelect" class="form-input owner-email-input" aria-label="Chọn ngày gửi cuối tháng">
                   <option value="LAST">Ngày cuối cùng của tháng (28/29/30/31)</option>
                   <option value="28">Ngày 28 hàng tháng</option>
@@ -964,12 +977,6 @@
                 </select>
                 <button type="button" class="btn-change-owner" id="btnSendMonthlyReport">Gửi ngay</button>
               </div>
-            </div>
-
-            <div class="data-actions-group" style="margin-bottom:0;">
-              <button type="button" class="btn-seed-inline" id="btnSeedDemo">
-                Tạo 6 giao dịch mẫu để thử nghiệm
-              </button>
             </div>
           </div>
         </div>

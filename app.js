@@ -99,6 +99,7 @@
     ownerSettingsCard: document.getElementById('ownerSettingsCard'),
     ownerSheetsSettingsCard: document.getElementById('ownerSheetsSettingsCard'),
     ownerDataSettingsCard: document.getElementById('ownerDataSettingsCard'),
+    ownerEmailReportCard: document.getElementById('ownerEmailReportCard'),
     currentOwnerEmailLabel: document.getElementById('currentOwnerEmailLabel'),
     newOwnerEmailInput: document.getElementById('newOwnerEmailInput'),
     btnChangeOwner: document.getElementById('btnChangeOwner'),
@@ -583,6 +584,7 @@
     el.ownerSettingsCard.classList.toggle('hidden', !isOwnerUser);
     el.ownerSheetsSettingsCard.classList.toggle('hidden', !isOwnerUser);
     el.ownerDataSettingsCard.classList.toggle('hidden', !isOwnerUser);
+    el.ownerEmailReportCard.classList.toggle('hidden', !isOwnerUser);
     if (isOwnerUser) {
       el.currentOwnerEmailLabel.textContent = `Hiện tại: ${session.user.email || ''}`;
       if (!reportRecipients.length && session.user.email) {
@@ -960,6 +962,7 @@
     el.ownerSettingsCard.classList.toggle('hidden', !isOwnerUser);
     el.ownerSheetsSettingsCard.classList.toggle('hidden', !isOwnerUser);
     el.ownerDataSettingsCard.classList.toggle('hidden', !isOwnerUser);
+    el.ownerEmailReportCard.classList.toggle('hidden', !isOwnerUser);
     if (isOwnerUser) {
       el.currentOwnerEmailLabel.textContent = `Hiện tại: ${user.email || ''}`;
     }
