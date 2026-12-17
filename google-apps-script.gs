@@ -33,6 +33,8 @@ const USER_HEADERS = [
   'viewUsers',
   'editUsers',
   'viewLoginHistory',
+  'manageGoals',
+  'exportStatement',
   'createdAt',
 ];
 
@@ -119,6 +121,31 @@ function readLoginHistory() {
   return list;
 }
 
+function readGoalsConfig() {
+  try {
+    const raw = PropertiesService.getScriptProperties().getProperty('GOALS_CONFIG');
+    if (!raw) return { goalName: '', goalAmount: 0, monthlyWithdrawLimit: 0 };
+    const p = JSON.parse(raw);
+    return {
+      goalName: String(p.goalName || ''),
+      goalAmount: Number(p.goalAmount) || 0,
+      monthlyWithdrawLimit: Number(p.monthlyWithdrawLimit) || 0,
+    };
+  } catch (e) {
+    return { goalName: '', goalAmount: 0, monthlyWithdrawLimit: 0 };
+  }
+}
+
+function saveGoalsConfigProp(cfg) {
+  const clean = {
+    goalName: String((cfg && cfg.goalName) || '').trim(),
+    goalAmount: Math.max(0, Number((cfg && cfg.goalAmount) || 0) || 0),
+    monthlyWithdrawLimit: Math.max(0, Number((cfg && cfg.monthlyWithdrawLimit) || 0) || 0),
+  };
+  PropertiesService.getScriptProperties().setProperty('GOALS_CONFIG', JSON.stringify(clean));
+  return clean;
+}
+
 function getOrCreateUserSheet() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   let sheet = ss.getSheetByName(USER_SHEET_NAME);
@@ -136,15 +163,16 @@ function getOrCreateUserSheet() {
         false, false,
         true, true, true,
         true, true, true,
+        true, true,
         new Date().toISOString(),
       ]);
     }
     return sheet;
   }
 
-  // Tự động nâng cấp nếu sheet Users chưa có cột viewUsers (cột 17)
-  const col17Header = sheet.getLastColumn() >= 17 ? String(sheet.getRange(1, 17).getValue() || '').trim() : '';
-  if (col17Header !== 'viewUsers') {
+  // Tự động nâng cấp nếu sheet Users chưa có cột manageGoals (cột 20)
+  const col20Header = sheet.getLastColumn() >= 20 ? String(sheet.getRange(1, 20).getValue() || '').trim() : '';
+  if (col20Header !== 'manageGoals') {
     const lastRow = sheet.getLastRow();
     const oldCols = sheet.getLastColumn();
     const migrated = [];
@@ -153,6 +181,7 @@ function getOrCreateUserSheet() {
       const hasPerScreen = oldCols >= 12 && String(sheet.getRange(1, 3).getValue() || '').trim() === 'viewHome';
       const hasBio = oldCols >= 14 && String(sheet.getRange(1, 12).getValue() || '').trim() === 'biometricFingerprint';
       const hasReports = oldCols >= 17 && String(sheet.getRange(1, 14).getValue() || '').trim() === 'viewReport6Months';
+      const hasAdminTabs = oldCols >= 20 && String(sheet.getRange(1, 17).getValue() || '').trim() === 'viewUsers';
       for (let i = 0; i < oldRows.length; i++) {
         const r = oldRows[i];
         const em = String(r[0] || '').trim().toLowerCase();
@@ -167,6 +196,9 @@ function getOrCreateUserSheet() {
           const r6 = isOwner ? true : (hasReports ? isTruthy(r[13]) : vHome);
           const rm = isOwner ? true : (hasReports ? isTruthy(r[14]) : vHome);
           const rt = isOwner ? true : (hasReports ? isTruthy(r[15]) : vHome);
+          const vU = isOwner ? true : (hasAdminTabs ? isTruthy(r[16]) : isAdm);
+          const eU = isOwner ? true : (hasAdminTabs ? isTruthy(r[17]) : isAdm);
+          const vLH = isOwner ? true : (hasAdminTabs ? isTruthy(r[18]) : isAdm);
           const created = String(r[oldCols - 1] || new Date().toISOString());
           migrated.push([
             em, name,
@@ -181,7 +213,8 @@ function getOrCreateUserSheet() {
             isOwner ? true : isTruthy(r[10]),
             bioFp, bioFace,
             r6, rm, rt,
-            isAdm, isAdm, isAdm,
+            vU, eU, vLH,
+            isOwner, isOwner,
             created,
           ]);
         } else {
@@ -200,6 +233,7 @@ function getOrCreateUserSheet() {
             false, false,
             oldView, oldView, oldView,
             oldAdmin, oldAdmin, oldAdmin,
+            isOwner, isOwner,
             created,
           ]);
         }
@@ -282,8 +316,10 @@ function readAllUsers() {
       viewUsers: isOwner ? true : isTruthy(row[16]),
       editUsers: isOwner ? true : isTruthy(row[17]),
       viewLoginHistory: isOwner ? true : isTruthy(row[18]),
+      manageGoals: isOwner ? true : isTruthy(row[19]),
+      exportStatement: isOwner ? true : isTruthy(row[20]),
       isOwner: isOwner,
-      createdAt: String(row[19] || ''),
+      createdAt: String(row[21] || ''),
     });
   }
   return list;
@@ -319,6 +355,8 @@ function toPublicUser(user) {
     viewUsers: Boolean(user.viewUsers),
     editUsers: Boolean(user.editUsers),
     viewLoginHistory: Boolean(user.viewLoginHistory),
+    manageGoals: Boolean(user.manageGoals),
+    exportStatement: Boolean(user.exportStatement),
     isOwner: Boolean(user.isOwner),
   };
 }
@@ -347,6 +385,8 @@ function upsertApprovedUser(email, fullName, perms) {
     Boolean(perms.viewUsers),
     Boolean(perms.editUsers),
     Boolean(perms.viewLoginHistory),
+    Boolean(perms.manageGoals),
+    Boolean(perms.exportStatement),
   ];
 
   const existing = findUserByEmail(cleanEmail);
@@ -564,6 +604,7 @@ function doGet(e) {
       ok: true,
       user: toPublicUser(user),
       data: getTransactionsForUser(user),
+      goals: readGoalsConfig(),
     });
   } catch (err) {
     return jsonOutput({ ok: false, error: String(err) });
@@ -777,6 +818,15 @@ function doPost(e) {
       return jsonOutput({ ok: true });
     }
 
+    // Lưu Mục tiêu tiết kiệm & Hạn mức rút tháng (yêu cầu quyền manageGoals)
+    if (action === 'save_goals') {
+      if (!user.manageGoals && !user.isOwner) {
+        return jsonOutput({ ok: false, error: 'Bạn chưa có quyền chỉnh sửa Mục tiêu & Hạn mức.' });
+      }
+      const saved = saveGoalsConfigProp(payload.goals || {});
+      return jsonOutput({ ok: true, goals: saved });
+    }
+
     // ==================== ADMIN USER MANAGEMENT ====================
     if (action === 'list_login_history') {
       if (!user.viewLoginHistory && !user.isOwner) {
@@ -831,13 +881,15 @@ function doPost(e) {
         Boolean(nextViewUsers || nextEditUsers || nextViewLH),
         nextActive,
       ]]);
-      userSheet.getRange(targetUser.rowIndex, 14, 1, 6).setValues([[
+      userSheet.getRange(targetUser.rowIndex, 14, 1, 8).setValues([[
         Boolean(payload.viewReport6Months),
         Boolean(payload.viewReportMonthRatio),
         Boolean(payload.viewReportTotalRatio),
         nextViewUsers,
         nextEditUsers,
         nextViewLH,
+        Boolean(payload.manageGoals),
+        Boolean(payload.exportStatement),
       ]]);
 
       if (!nextActive) {
@@ -900,6 +952,8 @@ function doPost(e) {
         viewUsers: true,
         editUsers: true,
         viewLoginHistory: true,
+        manageGoals: true,
+        exportStatement: true,
         isAdmin: true,
       });
 

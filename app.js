@@ -193,6 +193,8 @@
     bioFingerprintStatus: document.getElementById('bioFingerprintStatus'),
     bioFaceStatus: document.getElementById('bioFaceStatus'),
     bioSettingNote: document.getElementById('bioSettingNote'),
+    goalSettingsCard: document.getElementById('goalSettingsCard'),
+    appUtilsSettingsCard: document.getElementById('appUtilsSettingsCard'),
     goalNameInput: document.getElementById('goalNameInput'),
     goalAmountInput: document.getElementById('goalAmountInput'),
     monthlyLimitInput: document.getElementById('monthlyLimitInput'),
@@ -450,6 +452,9 @@
     el.monthlyLimitInput.value = goalsConfig.monthlyWithdrawLimit > 0 ? formatNumber(goalsConfig.monthlyWithdrawLimit, 'VND') : '';
 
     const isOwnerUser = Boolean(session && session.user && session.user.isOwner && !session.offline);
+    const perms = getUserPerms();
+    el.goalSettingsCard.classList.toggle('hidden', !perms.manageGoals);
+    el.appUtilsSettingsCard.classList.toggle('hidden', !perms.exportStatement);
     el.ownerSettingsCard.classList.toggle('hidden', !isOwnerUser);
     el.ownerSheetsSettingsCard.classList.toggle('hidden', !isOwnerUser);
     el.ownerDataSettingsCard.classList.toggle('hidden', !isOwnerUser);
@@ -460,7 +465,8 @@
     const dev = getBiometricDeviceInfo();
     if (!dev.isMobile) {
       el.bioSettingsCard.classList.add('hidden');
-      el.pcSettingsInfoCard.classList.toggle('hidden', isOwnerUser);
+      const hasAnyOtherCard = isOwnerUser || perms.manageGoals || perms.exportStatement;
+      el.pcSettingsInfoCard.classList.toggle('hidden', hasAnyOtherCard);
       return;
     }
 
@@ -702,6 +708,8 @@
         viewUsers: false,
         editUsers: false,
         viewLoginHistory: false,
+        manageGoals: false,
+        exportStatement: false,
         isAdmin: false,
       };
     }
@@ -720,6 +728,8 @@
         viewUsers: false,
         editUsers: false,
         viewLoginHistory: false,
+        manageGoals: true,
+        exportStatement: true,
         isAdmin: false,
       };
     }
@@ -742,6 +752,8 @@
       viewUsers,
       editUsers,
       viewLoginHistory,
+      manageGoals: isOwner || Boolean(u.manageGoals),
+      exportStatement: isOwner || Boolean(u.exportStatement),
       isAdmin: viewUsers || viewLoginHistory || isOwner,
     };
   }
@@ -811,6 +823,10 @@
 
     const isOwnerUser = Boolean(user && user.isOwner && !session.offline);
     el.btnOpenDataInline.classList.toggle('hidden', !isOwnerUser);
+    el.goalSettingsCard.classList.toggle('hidden', !perms.manageGoals);
+    el.appUtilsSettingsCard.classList.toggle('hidden', !perms.exportStatement);
+    el.btnPrintDepositStatement.classList.toggle('hidden', !perms.exportStatement);
+    el.btnPrintWithdrawStatement.classList.toggle('hidden', !perms.exportStatement);
     el.ownerSettingsCard.classList.toggle('hidden', !isOwnerUser);
     el.ownerSheetsSettingsCard.classList.toggle('hidden', !isOwnerUser);
     el.ownerDataSettingsCard.classList.toggle('hidden', !isOwnerUser);
@@ -1076,6 +1092,13 @@
       if (json.user) {
         saveSession({ token: session.token, user: json.user, offline: false });
         applyRolePermissionsUI();
+      }
+      if (json.goals && typeof json.goals === 'object') {
+        saveGoalsConfig({
+          goalName: String(json.goals.goalName || ''),
+          goalAmount: Number(json.goals.goalAmount) || 0,
+          monthlyWithdrawLimit: Number(json.goals.monthlyWithdrawLimit) || 0,
+        });
       }
       transactions = json.data;
       saveTransactions();
@@ -1476,19 +1499,31 @@
     return { exceeded: false, used, projected, limit };
   }
 
-  function handleSaveGoals() {
+  async function handleSaveGoals() {
+    if (!getUserPerms().manageGoals) {
+      showToast('Bạn chưa có quyền chỉnh sửa Mục tiêu & Hạn mức.', 'error');
+      return;
+    }
     const goalName = (el.goalNameInput.value || '').trim();
     const goalAmt = parseAmountInput(el.goalAmountInput.value, 'VND');
     const limitAmt = parseAmountInput(el.monthlyLimitInput.value, 'VND');
 
-    saveGoalsConfig({
+    const nextCfg = {
       goalName,
       goalAmount: Number.isFinite(goalAmt) && goalAmt > 0 ? goalAmt : 0,
       monthlyWithdrawLimit: Number.isFinite(limitAmt) && limitAmt > 0 ? limitAmt : 0,
-    });
+    };
 
+    saveGoalsConfig(nextCfg);
     renderHome();
     checkWithdrawLimitLive();
+
+    if (sheetsUrl && session && !session.offline && session.token) {
+      await pushActionToSheets(
+        { action: 'save_goals', goals: nextCfg },
+        { silent: false, loadingMsg: 'Đang lưu mục tiêu & hạn mức...' }
+      );
+    }
     showToast('Đã lưu mục tiêu & hạn mức rút tháng!', 'success');
   }
 
@@ -1512,6 +1547,10 @@
 
   function printBankStatement(scope) {
     const perms = getUserPerms();
+    if (!perms.exportStatement) {
+      showToast('Bạn chưa có quyền Xuất Sao kê PDF.', 'error');
+      return;
+    }
     if (scope === 'deposit' && !perms.viewDepositHistory) {
       showToast('Bạn chưa có quyền xem Lịch sử gửi tiền.', 'error');
       return;
@@ -2386,6 +2425,24 @@
                 </label>
               </div>
             </div>
+            <div class="perm-screen-row">
+              <span class="perm-screen-name">Cài đặt Mục tiêu/Hạn mức</span>
+              <div class="perm-screen-checks">
+                <label class="perm-inline-check ${disCls}">
+                  <input type="checkbox" data-perm="manageGoals" ${u.manageGoals ? 'checked' : ''} ${dis} />
+                  <span>Sửa</span>
+                </label>
+              </div>
+            </div>
+            <div class="perm-screen-row">
+              <span class="perm-screen-name">Xuất Sao kê PDF</span>
+              <div class="perm-screen-checks">
+                <label class="perm-inline-check ${disCls}">
+                  <input type="checkbox" data-perm="exportStatement" ${u.exportStatement ? 'checked' : ''} ${dis} />
+                  <span>Dùng</span>
+                </label>
+              </div>
+            </div>
           </div>
           ${(lockOwner || !canEditAnyUser) ? '' : `
           <div class="user-card-footer">
@@ -2427,6 +2484,8 @@
       viewUsers: cardEl.querySelector('[data-perm="viewUsers"]').checked,
       editUsers: cardEl.querySelector('[data-perm="editUsers"]').checked,
       viewLoginHistory: cardEl.querySelector('[data-perm="viewLoginHistory"]').checked,
+      manageGoals: cardEl.querySelector('[data-perm="manageGoals"]').checked,
+      exportStatement: cardEl.querySelector('[data-perm="exportStatement"]').checked,
       active: true,
     };
 

@@ -739,8 +739,8 @@
             </p>
           </div>
 
-          <!-- 1B. Saving Goal & Monthly Withdraw Limit + PWA Install -->
-          <div class="section-card">
+          <!-- 1B. Saving Goal & Monthly Withdraw Limit (Permission: manageGoals) -->
+          <div class="section-card hidden" id="goalSettingsCard">
             <div class="section-header">
               <h2 class="section-title">Mục tiêu &amp; Hạn mức rút</h2>
             </div>
@@ -761,10 +761,10 @@
             </button>
           </div>
 
-          <!-- 1C. Install App (PWA) & Full Statement PDF -->
-          <div class="section-card">
+          <!-- 1C. Install App (PWA) & Full Statement PDF (Permission: exportStatement) -->
+          <div class="section-card hidden" id="appUtilsSettingsCard">
             <div class="section-header">
-              <h2 class="section-title">Tiện ích ứng dụng</h2>
+              <h2 class="section-title">Tiện ích &amp; Sao kê PDF</h2>
             </div>
             <div class="data-btn-grid">
               <button type="button" class="data-action-btn data-excel" id="btnInstallPwa">
