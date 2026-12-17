@@ -1330,12 +1330,13 @@
     }
   }
 
-  async function pullFromSheets({ silent = false } = {}) {
+  async function pullFromSheets({ silent = false, toastOnSuccess = true, loadingMsg = 'Đang tải dữ liệu từ Sheets...' } = {}) {
     if (!sheetsUrl || !session || session.offline || !session.token) return false;
     updateSheetsStatusUI('syncing');
-    if (!silent) showLoading('Đang tải dữ liệu từ Sheets...');
+    if (!silent) showLoading(loadingMsg);
     try {
-      const urlWithToken = `${sheetsUrl}${sheetsUrl.includes('?') ? '&' : '?'}token=${encodeURIComponent(session.token)}`;
+      const sep = sheetsUrl.includes('?') ? '&' : '?';
+      const urlWithToken = `${sheetsUrl}${sep}token=${encodeURIComponent(session.token)}&_t=${Date.now()}`;
       const res = await fetch(urlWithToken, { method: 'GET', cache: 'no-store' });
       const json = await res.json();
       if (json && json.unauthorized) {
@@ -1372,7 +1373,7 @@
       saveTransactions();
       renderAll();
       updateSheetsStatusUI();
-      if (!silent) {
+      if (!silent && toastOnSuccess) {
         showToast(`Đã tải ${transactions.length} giao dịch từ Google Sheets!`, 'success');
       }
       return true;
@@ -1544,8 +1545,17 @@
     }
 
     renderAll();
-    if (sheetsUrl && session && !session.offline && session.token && screenName !== 'users' && screenName !== 'settings') {
-      pullFromSheets({ silent: true });
+    if (sheetsUrl && session && !session.offline && session.token) {
+      if (screenName === 'home' || screenName === 'deposit-history' || screenName === 'withdraw-history') {
+        const loadingLabel = screenName === 'deposit-history'
+          ? 'Đang tải lịch sử gửi...'
+          : screenName === 'withdraw-history'
+            ? 'Đang tải lịch sử rút...'
+            : 'Đang tải dữ liệu mới nhất...';
+        pullFromSheets({ silent: false, toastOnSuccess: false, loadingMsg: loadingLabel });
+      } else if (screenName !== 'users' && screenName !== 'settings') {
+        pullFromSheets({ silent: true });
+      }
     }
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
