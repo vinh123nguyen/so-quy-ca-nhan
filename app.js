@@ -3269,8 +3269,12 @@
       if (params.get('join') !== '1') return;
 
       const apiParam = (params.get('api') || '').trim();
-      if (apiParam && /^https:\/\/script\.google\.com\/macros\/s\//i.test(apiParam)) {
-        saveSheetsUrl(apiParam);
+      const targetApi = (apiParam && /^https:\/\/script\.google\.com\/macros\/s\//i.test(apiParam))
+        ? apiParam
+        : DEFAULT_SHEETS_URL;
+      if (targetApi && targetApi !== sheetsUrl) {
+        saveSheetsUrl(targetApi);
+        saveSession(null);
       }
 
       const inviter = (params.get('inviter') || '').trim();
