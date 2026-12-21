@@ -41,6 +41,18 @@ const USER_HEADERS = [
 const LOGIN_HISTORY_SHEET_NAME = 'LoginHistory';
 const LOGIN_HISTORY_HEADERS = ['id', 'email', 'loginAt', 'method'];
 
+const WITHDRAW_TYPE_SHEET_NAME = 'WithdrawTypes';
+const WITHDRAW_TYPE_HEADERS = ['name'];
+const SEED_WITHDRAW_TYPES = [
+  'Chi tiêu cá nhân',
+  'Đầu tư',
+  'Ăn uống / Sinh hoạt',
+  'Hóa đơn / Nhà cửa',
+  'Sức khỏe / Giáo dục',
+  'Mua sắm / Giải trí',
+  'Khác',
+];
+
 const TOKEN_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 ngày
 const OTP_TTL_SECONDS = 300; // 5 phút
 const REQ_TTL_MS = 48 * 60 * 60 * 1000; // 48 giờ
@@ -94,6 +106,37 @@ function getOrCreateLoginHistorySheet() {
     sheet.getRange(1, 1, 1, LOGIN_HISTORY_HEADERS.length).setFontWeight('bold');
   }
   return sheet;
+}
+
+function getOrCreateWithdrawTypeSheet() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sheet = ss.getSheetByName(WITHDRAW_TYPE_SHEET_NAME);
+  if (!sheet) {
+    sheet = ss.insertSheet(WITHDRAW_TYPE_SHEET_NAME);
+  }
+  if (sheet.getLastRow() === 0) {
+    sheet.appendRow(WITHDRAW_TYPE_HEADERS);
+    sheet.getRange(1, 1, 1, WITHDRAW_TYPE_HEADERS.length).setFontWeight('bold');
+    const rows = SEED_WITHDRAW_TYPES.map(function (name) { return [name]; });
+    sheet.getRange(2, 1, rows.length, 1).setValues(rows);
+  }
+  return sheet;
+}
+
+function readWithdrawTypes() {
+  const sheet = getOrCreateWithdrawTypeSheet();
+  const lastRow = sheet.getLastRow();
+  if (lastRow <= 1) return [];
+
+  const values = sheet.getRange(2, 1, lastRow - 1, 1).getValues();
+  const list = [];
+  for (let i = 0; i < values.length; i++) {
+    const name = String(values[i][0] || '').trim();
+    if (name && list.indexOf(name) === -1) {
+      list.push(name);
+    }
+  }
+  return list;
 }
 
 function recordLoginHistory(email, method) {
@@ -610,6 +653,7 @@ function doGet(e) {
   try {
     getOrCreateUserSheet();
     getOrCreateTxSheet();
+    getOrCreateWithdrawTypeSheet();
 
     const params = (e && e.parameter) ? e.parameter : {};
     const action = String(params.action || '').trim();
@@ -683,6 +727,7 @@ function doGet(e) {
       ok: true,
       user: toPublicUser(user),
       data: getTransactionsForUser(user),
+      withdrawTypes: readWithdrawTypes(),
       goals: readGoalsConfig(),
       reportRecipients: user.isOwner ? readReportRecipients() : [],
       reportSchedule: user.isOwner ? readReportSchedule() : { enabled: false, day: 'LAST' },
@@ -696,6 +741,7 @@ function doPost(e) {
   try {
     getOrCreateUserSheet();
     const sheet = getOrCreateTxSheet();
+    getOrCreateWithdrawTypeSheet();
 
     const raw = (e && e.postData && e.postData.contents) ? e.postData.contents : '{}';
     const payload = JSON.parse(raw);
@@ -743,6 +789,7 @@ function doPost(e) {
         token: token,
         user: toPublicUser(user),
         data: getTransactionsForUser(user),
+        withdrawTypes: readWithdrawTypes(),
       });
     }
 
@@ -807,6 +854,7 @@ function doPost(e) {
         token: token,
         user: toPublicUser(user),
         data: getTransactionsForUser(user),
+        withdrawTypes: readWithdrawTypes(),
       });
     }
 
@@ -1088,6 +1136,7 @@ function doPost(e) {
         ok: true,
         user: toPublicUser(user),
         data: getTransactionsForUser(user),
+        withdrawTypes: readWithdrawTypes(),
       });
     }
 

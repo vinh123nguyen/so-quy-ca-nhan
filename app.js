@@ -10,6 +10,7 @@
   const DEFAULT_AUTO_LOGOUT_MINUTES = 5;
   const BIO_STORAGE_KEY = 'vcb_digibank_biometric_v1';
   const GOALS_STORAGE_KEY = 'vcb_digibank_goals_v1';
+  const WITHDRAW_TYPES_STORAGE_KEY = 'vcb_digibank_withdraw_types_v1';
   const THEME_STORAGE_KEY = 'vcb_digibank_theme_v1';
   const FX_RATES_TO_VND = { VND: 1, USD: 25400, EUR: 27200, JPY: 168, GBP: 32000 };
   const DEFAULT_SHEETS_URL = 'https://script.google.com/macros/s/AKfycbxgyrrIY1afz3zBgbK1Ue7rc4hIB6IVo-DQTm6aDy9nAwYFt0BD7RBCJLGz3QWHM7nGjA/exec';
@@ -29,6 +30,7 @@
 
   // App State
   let transactions = loadTransactions();
+  let withdrawTypes = loadWithdrawTypes();
   let goalsConfig = loadGoalsConfig();
   let reportRecipients = [];
   let reportSchedule = { enabled: false, day: 'LAST' };
@@ -266,6 +268,47 @@
     localStorage.setItem(STORAGE_KEY, JSON.stringify(transactions));
   }
 
+  function loadWithdrawTypes() {
+    try {
+      const raw = localStorage.getItem(WITHDRAW_TYPES_STORAGE_KEY);
+      if (!raw) return [DEFAULT_WITHDRAW_TYPE];
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        return parsed.map((s) => String(s || '').trim()).filter(Boolean);
+      }
+      return [DEFAULT_WITHDRAW_TYPE];
+    } catch {
+      return [DEFAULT_WITHDRAW_TYPE];
+    }
+  }
+
+  function saveWithdrawTypes(list) {
+    const clean = Array.isArray(list)
+      ? [...new Set(list.map((s) => String(s || '').trim()).filter(Boolean))]
+      : [];
+    withdrawTypes = clean.length > 0 ? clean : [DEFAULT_WITHDRAW_TYPE];
+    try {
+      localStorage.setItem(WITHDRAW_TYPES_STORAGE_KEY, JSON.stringify(withdrawTypes));
+    } catch {}
+    renderWithdrawTypeSelect();
+  }
+
+  function renderWithdrawTypeSelect() {
+    if (!el.withdrawType) return;
+    const list = withdrawTypes.length > 0 ? withdrawTypes : [DEFAULT_WITHDRAW_TYPE];
+    const prev = el.withdrawType.value;
+    el.withdrawType.innerHTML = list
+      .map((name) => `<option value="${escapeHtml(name)}">${escapeHtml(name)}</option>`)
+      .join('');
+    if (prev && list.includes(prev)) {
+      el.withdrawType.value = prev;
+    } else if (list.includes(DEFAULT_WITHDRAW_TYPE)) {
+      el.withdrawType.value = DEFAULT_WITHDRAW_TYPE;
+    } else {
+      el.withdrawType.value = list[0];
+    }
+  }
+
   function loadGoalsConfig() {
     try {
       const raw = localStorage.getItem(GOALS_STORAGE_KEY);
@@ -465,6 +508,9 @@
       const json = await apiPost({ action: 'google_login', idToken });
       if (json && json.ok && json.token) {
         saveSession({ token: json.token, user: json.user, offline: false });
+        if (Array.isArray(json.withdrawTypes)) {
+          saveWithdrawTypes(json.withdrawTypes);
+        }
         if (Array.isArray(json.data)) {
           transactions = json.data;
           saveTransactions();
@@ -1236,6 +1282,9 @@
       const json = await apiPost({ action: 'verify_otp', email: pendingLoginEmail, otp });
       if (json && json.ok && json.token) {
         saveSession({ token: json.token, user: json.user, offline: false });
+        if (Array.isArray(json.withdrawTypes)) {
+          saveWithdrawTypes(json.withdrawTypes);
+        }
         if (Array.isArray(json.data)) {
           transactions = json.data;
           saveTransactions();
@@ -1363,6 +1412,9 @@
           goalAmount: Number(json.goals.goalAmount) || 0,
           monthlyWithdrawLimit: Number(json.goals.monthlyWithdrawLimit) || 0,
         });
+      }
+      if (Array.isArray(json.withdrawTypes)) {
+        saveWithdrawTypes(json.withdrawTypes);
       }
       if (Array.isArray(json.reportRecipients)) {
         reportRecipients = json.reportRecipients;
@@ -2267,11 +2319,9 @@
     currencyFilterEl.value = currencies.includes(prevCur) ? prevCur : 'ALL';
 
     if (typeFilterEl) {
-      const presetTypes = el.withdrawType
-        ? [...el.withdrawType.options].map((o) => o.value)
-        : [DEFAULT_WITHDRAW_TYPE, INVEST_WITHDRAW_TYPE];
+      const sheetTypes = withdrawTypes.length > 0 ? withdrawTypes : [DEFAULT_WITHDRAW_TYPE];
       const existingTypes = allOfType.map((t) => t.withdrawType || DEFAULT_WITHDRAW_TYPE);
-      const uniqueTypes = [...new Set([...presetTypes, ...existingTypes])].filter(Boolean);
+      const uniqueTypes = [...new Set([...sheetTypes, ...existingTypes])].filter(Boolean);
       typeFilterEl.innerHTML = `<option value="ALL">Tất cả loại rút</option>` +
         uniqueTypes.map((wt) => `<option value="${escapeHtml(wt)}">${escapeHtml(wt)}</option>`).join('');
       typeFilterEl.value = uniqueTypes.includes(prevWType) ? prevWType : 'ALL';
@@ -3394,6 +3444,7 @@
     const todayISO = getTodayISO();
     el.depositDate.value = todayISO;
     el.withdrawDate.value = todayISO;
+    renderWithdrawTypeSelect();
 
     // Navigation clicks (bottom nav + quick actions + metric boxes)
     document.addEventListener('click', (e) => {
