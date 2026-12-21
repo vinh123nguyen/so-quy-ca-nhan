@@ -10,7 +10,7 @@
 
 const DEFAULT_OWNER_EMAIL = 'quangvinh24689@gmail.com';
 const TX_SHEET_NAME = 'Transactions';
-const TX_HEADERS = ['id', 'type', 'date', 'amount', 'currency', 'createdAt', 'reason', 'createdBy'];
+const TX_HEADERS = ['id', 'type', 'date', 'amount', 'currency', 'createdAt', 'reason', 'createdBy', 'withdrawType'];
 
 const USER_SHEET_NAME = 'Users';
 const USER_HEADERS = [
@@ -69,12 +69,15 @@ function getOrCreateTxSheet() {
     sheet.appendRow(TX_HEADERS);
     sheet.getRange(1, 1, 1, TX_HEADERS.length).setFontWeight('bold');
   } else {
-    // Tự động thêm cột reason (7) và createdBy (8) vào sheet Transactions cũ
+    // Tự động thêm cột reason (7), createdBy (8) và withdrawType (9) vào sheet Transactions cũ
     if (sheet.getLastColumn() < 7) {
       sheet.getRange(1, 7).setValue('reason').setFontWeight('bold');
     }
     if (sheet.getLastColumn() < 8) {
       sheet.getRange(1, 8).setValue('createdBy').setFontWeight('bold');
+    }
+    if (sheet.getLastColumn() < 9) {
+      sheet.getRange(1, 9).setValue('withdrawType').setFontWeight('bold');
     }
   }
   return sheet;
@@ -540,11 +543,13 @@ function readAllTransactions() {
     const createdAt = Number(row[5]) || Date.now();
     const reason = String(row[6] || '').trim();
     const createdBy = String(row[7] || '').trim().toLowerCase();
+    const rawWithdrawType = String(row[8] || '').trim();
+    const withdrawType = type === 'withdraw' ? (rawWithdrawType || 'Chi tiêu cá nhân') : '';
 
     if (!id || (type !== 'deposit' && type !== 'withdraw') || !date || !isFinite(amount) || amount <= 0) {
       continue;
     }
-    data.push({ id, type, date, amount, currency, createdAt, reason, createdBy });
+    data.push({ id, type, date, amount, currency, createdAt, reason, createdBy, withdrawType });
   }
   return data;
 }
@@ -1094,6 +1099,9 @@ function doPost(e) {
       if (tx.type === 'withdraw' && !user.addWithdraw) {
         return jsonOutput({ ok: false, error: 'Tài khoản chưa có quyền Thêm ở màn hình Rút tiền.' });
       }
+      const withdrawType = tx.type === 'withdraw'
+        ? (String(tx.withdrawType || '').trim() || 'Chi tiêu cá nhân')
+        : '';
       sheet.appendRow([
         String(tx.id),
         String(tx.type),
@@ -1103,8 +1111,9 @@ function doPost(e) {
         Number(tx.createdAt) || Date.now(),
         String(tx.reason || '').trim(),
         user.email,
+        withdrawType,
       ]);
-      return jsonOutput({ ok: true, action: 'add', id: tx.id, createdBy: user.email });
+      return jsonOutput({ ok: true, action: 'add', id: tx.id, createdBy: user.email, withdrawType: withdrawType });
     }
 
     if (action === 'delete' && payload.id) {
@@ -1138,15 +1147,20 @@ function doPost(e) {
         sheet.deleteRows(2, lastRow - 1);
       }
       const rows = payload.transactions.map(function (tx) {
+        const txType = String(tx.type);
+        const withdrawType = txType === 'withdraw'
+          ? (String(tx.withdrawType || '').trim() || 'Chi tiêu cá nhân')
+          : '';
         return [
           String(tx.id),
-          String(tx.type),
+          txType,
           "'" + String(tx.date),
           Number(tx.amount),
           String(tx.currency || 'VND').toUpperCase(),
           Number(tx.createdAt) || Date.now(),
           String(tx.reason || '').trim(),
           String(tx.createdBy || user.email || '').trim().toLowerCase(),
+          withdrawType,
         ];
       });
       if (rows.length > 0) {

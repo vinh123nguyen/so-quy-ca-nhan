@@ -879,6 +879,19 @@ body {
   margin-bottom: 12px;
 }
 
+.filter-bar-3 .filter-select:nth-child(3) {
+  grid-column: 1 / -1;
+}
+
+@media (min-width: 900px) {
+  .filter-bar-3 {
+    grid-template-columns: 1fr 1fr 1fr;
+  }
+  .filter-bar-3 .filter-select:nth-child(3) {
+    grid-column: auto;
+  }
+}
+
 .filter-select {
   height: 40px;
   border-radius: 11px;
@@ -1048,6 +1061,36 @@ body {
 
 .timeline-amount.withdraw {
   color: var(--vcb-danger);
+}
+
+.withdraw-type-pill {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #f1f5f3;
+  color: #466055;
+  border: 1px solid rgba(0, 0, 0, 0.06);
+  margin-top: 2px;
+}
+
+.withdraw-type-pill.is-invest {
+  background: #e8f2ff;
+  color: #0d5bb5;
+  border-color: rgba(21, 101, 192, 0.2);
+}
+
+.form-select {
+  appearance: none;
+  -webkit-appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%235b7267' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 14px center;
+  padding-right: 40px;
+  cursor: pointer;
 }
 
 .timeline-currency {
@@ -3589,6 +3632,22 @@ body {
   background: #1a3126;
   color: #9be89d;
   border-color: var(--vcb-border);
+}
+
+[data-theme='dark'] .withdraw-type-pill {
+  background: #1f342a;
+  color: #cfe3d8;
+  border-color: rgba(255, 255, 255, 0.08);
+}
+
+[data-theme='dark'] .withdraw-type-pill.is-invest {
+  background: #133152;
+  color: #82c4ff;
+  border-color: rgba(100, 181, 246, 0.28);
+}
+
+[data-theme='dark'] .form-select {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%239be89d' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
 }
 
 /* ==================== QR INVITE MODAL & LOGIN INVITE BANNER ==================== */

@@ -585,6 +585,20 @@
           </div>
 
           <div class="form-group">
+            <label for="withdrawType" class="form-label">Loại rút</label>
+            <select id="withdrawType" class="form-input form-select">
+              <option value="Chi tiêu cá nhân" selected>Chi tiêu cá nhân</option>
+              <option value="Đầu tư">Đầu tư</option>
+              <option value="Ăn uống / Sinh hoạt">Ăn uống / Sinh hoạt</option>
+              <option value="Hóa đơn / Nhà cửa">Hóa đơn / Nhà cửa</option>
+              <option value="Sức khỏe / Giáo dục">Sức khỏe / Giáo dục</option>
+              <option value="Mua sắm / Giải trí">Mua sắm / Giải trí</option>
+              <option value="Khác">Khác</option>
+            </select>
+            <span class="form-hint">Mặc định: Chi tiêu cá nhân — có thể lọc theo Loại rút bên tab LS Rút</span>
+          </div>
+
+          <div class="form-group">
             <label for="withdrawReason" class="form-label">Lý do rút</label>
             <input
               type="text"
@@ -665,12 +679,15 @@
           </button>
         </div>
 
-        <div class="filter-bar">
+        <div class="filter-bar filter-bar-3">
           <select id="withdrawFilterMonth" class="filter-select" aria-label="Lọc theo tháng">
             <option value="ALL">Tất cả các tháng</option>
           </select>
           <select id="withdrawFilterCurrency" class="filter-select" aria-label="Lọc theo loại tiền">
             <option value="ALL">Tất cả loại tiền</option>
+          </select>
+          <select id="withdrawFilterType" class="filter-select" aria-label="Lọc theo loại rút">
+            <option value="ALL">Tất cả loại rút</option>
           </select>
         </div>
 

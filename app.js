@@ -16,6 +16,8 @@
   const DEFAULT_GOOGLE_CLIENT_ID = '1085692691129-g9o80h2162es5f955pjbht2mkldrl01l.apps.googleusercontent.com';
   const SUPPORTED_CURRENCIES = ['VND', 'USD', 'EUR', 'JPY', 'GBP'];
   const ZERO_DECIMAL_CURRENCIES = new Set(['VND', 'JPY']);
+  const DEFAULT_WITHDRAW_TYPE = 'Chi tiêu cá nhân';
+  const INVEST_WITHDRAW_TYPE = 'Đầu tư';
 
   const QUICK_AMOUNTS = {
     VND: [100000, 500000, 1000000, 5000000, 10000000],
@@ -166,6 +168,7 @@
     withdrawCurrency: document.getElementById('withdrawCurrency'),
     withdrawCurrencyChips: document.getElementById('withdrawCurrencyChips'),
     withdrawAmount: document.getElementById('withdrawAmount'),
+    withdrawType: document.getElementById('withdrawType'),
     withdrawReason: document.getElementById('withdrawReason'),
     withdrawAmountSuffix: document.getElementById('withdrawAmountSuffix'),
     withdrawQuickAmounts: document.getElementById('withdrawQuickAmounts'),
@@ -188,6 +191,7 @@
     withdrawHistoryGrandTotal: document.getElementById('withdrawHistoryGrandTotal'),
     withdrawFilterMonth: document.getElementById('withdrawFilterMonth'),
     withdrawFilterCurrency: document.getElementById('withdrawFilterCurrency'),
+    withdrawFilterType: document.getElementById('withdrawFilterType'),
     withdrawHistoryContainer: document.getElementById('withdrawHistoryContainer'),
 
     // Modal & Settings & Toast
@@ -1714,6 +1718,11 @@
         const iconSvg = isDeposit
           ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg>'
           : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="m19 12-7 7-7-7"/></svg>';
+        const wType = !isDeposit ? (tx.withdrawType || DEFAULT_WITHDRAW_TYPE) : '';
+        const isInvest = !isDeposit && wType === INVEST_WITHDRAW_TYPE;
+        const wTypeHtml = !isDeposit
+          ? `<span class="withdraw-type-pill ${isInvest ? 'is-invest' : ''}">${escapeHtml(wType)}</span>`
+          : '';
         const reasonHtml = tx.reason
           ? `<span class="tx-reason">${isDeposit ? 'Nguồn:' : 'Lý do:'} ${escapeHtml(tx.reason)}</span>`
           : '';
@@ -1727,6 +1736,7 @@
               <div class="tx-meta">
                 <span class="tx-type">${label}</span>
                 <span class="tx-date">${formatDisplayDate(tx.date)}</span>
+                ${wTypeHtml}
                 ${reasonHtml}
                 ${actorHtml}
               </div>
@@ -1872,13 +1882,15 @@
         && (m === 'ALL' || tx.date.slice(0, 7) === m)
         && (c === 'ALL' || tx.currency === c));
     } else if (scope === 'withdraw') {
-      title = 'SAO KÊ TIỀN RÚT RA';
       const m = el.withdrawFilterMonth.value;
       const c = el.withdrawFilterCurrency.value;
+      const wt = el.withdrawFilterType ? el.withdrawFilterType.value : 'ALL';
+      title = wt !== 'ALL' ? `SAO KÊ TIỀN RÚT RA (${wt.toUpperCase()})` : 'SAO KÊ TIỀN RÚT RA';
       if (m !== 'ALL') periodLabel = formatMonthLabel(m);
       list = list.filter((tx) => tx.type === 'withdraw'
         && (m === 'ALL' || tx.date.slice(0, 7) === m)
-        && (c === 'ALL' || tx.currency === c));
+        && (c === 'ALL' || tx.currency === c)
+        && (wt === 'ALL' || (tx.withdrawType || DEFAULT_WITHDRAW_TYPE) === wt));
     }
 
     const totals = computeTotalsByCurrency(list);
@@ -1895,7 +1907,7 @@
       <tr>
         <td>${idx + 1}</td>
         <td>${formatDisplayDate(tx.date)}</td>
-        <td>${tx.type === 'deposit' ? 'Gửi vào' : 'Rút ra'}</td>
+        <td>${tx.type === 'deposit' ? 'Gửi vào' : `Rút ra (${escapeHtml(tx.withdrawType || DEFAULT_WITHDRAW_TYPE)})`}</td>
         <td>${escapeHtml(tx.reason || '—')}</td>
         <td>${escapeHtml(tx.createdBy || '—')}</td>
         <td style="text-align:right;font-weight:700;color:${tx.type === 'deposit' ? '#006837' : '#c62828'};">
@@ -2175,6 +2187,7 @@
     const grandTotalEl = isDeposit ? el.depositHistoryGrandTotal : el.withdrawHistoryGrandTotal;
     const monthFilterEl = isDeposit ? el.depositFilterMonth : el.withdrawFilterMonth;
     const currencyFilterEl = isDeposit ? el.depositFilterCurrency : el.withdrawFilterCurrency;
+    const typeFilterEl = !isDeposit ? el.withdrawFilterType : null;
     const searchInputEl = isDeposit ? el.depositSearchInput : el.withdrawSearchInput;
     const printBtnEl = isDeposit ? el.btnPrintDepositStatement : el.btnPrintWithdrawStatement;
     const containerEl = isDeposit ? el.depositHistoryContainer : el.withdrawHistoryContainer;
@@ -2184,6 +2197,7 @@
       grandTotalEl.innerHTML = `<span>********</span>`;
       monthFilterEl.disabled = true;
       currencyFilterEl.disabled = true;
+      if (typeFilterEl) typeFilterEl.disabled = true;
       searchInputEl.disabled = true;
       printBtnEl.disabled = true;
       const datePrefix = isDeposit ? 'Ngày gửi:' : 'Ngày rút:';
@@ -2230,6 +2244,7 @@
 
     monthFilterEl.disabled = false;
     currencyFilterEl.disabled = false;
+    if (typeFilterEl) typeFilterEl.disabled = false;
     searchInputEl.disabled = false;
     printBtnEl.disabled = false;
 
@@ -2238,6 +2253,7 @@
     // Populate filter dropdowns while preserving current selection
     const prevMonth = monthFilterEl.value || 'ALL';
     const prevCur = currencyFilterEl.value || 'ALL';
+    const prevWType = typeFilterEl ? (typeFilterEl.value || 'ALL') : 'ALL';
 
     const months = [...new Set(allOfType.map((t) => t.date.slice(0, 7)))].sort((a, b) => b.localeCompare(a));
     const currencies = [...new Set(allOfType.map((t) => t.currency))];
@@ -2250,22 +2266,38 @@
       currencies.map((c) => `<option value="${c}">${c}</option>`).join('');
     currencyFilterEl.value = currencies.includes(prevCur) ? prevCur : 'ALL';
 
-    // Grand total of all transactions of this type (respecting month, currency, and search query)
+    if (typeFilterEl) {
+      const presetTypes = el.withdrawType
+        ? [...el.withdrawType.options].map((o) => o.value)
+        : [DEFAULT_WITHDRAW_TYPE, INVEST_WITHDRAW_TYPE];
+      const existingTypes = allOfType.map((t) => t.withdrawType || DEFAULT_WITHDRAW_TYPE);
+      const uniqueTypes = [...new Set([...presetTypes, ...existingTypes])].filter(Boolean);
+      typeFilterEl.innerHTML = `<option value="ALL">Tất cả loại rút</option>` +
+        uniqueTypes.map((wt) => `<option value="${escapeHtml(wt)}">${escapeHtml(wt)}</option>`).join('');
+      typeFilterEl.value = uniqueTypes.includes(prevWType) ? prevWType : 'ALL';
+    }
+
+    const selectedWType = typeFilterEl ? typeFilterEl.value : 'ALL';
     const keyword = (searchInputEl.value || '').trim().toLowerCase();
     const filtered = allOfType.filter((tx) => {
       if (monthFilterEl.value !== 'ALL' && tx.date.slice(0, 7) !== monthFilterEl.value) return false;
       if (currencyFilterEl.value !== 'ALL' && tx.currency !== currencyFilterEl.value) return false;
+      if (selectedWType !== 'ALL' && (tx.withdrawType || DEFAULT_WITHDRAW_TYPE) !== selectedWType) return false;
       if (keyword) {
-        const hay = `${formatDisplayDate(tx.date)} ${tx.date} ${tx.amount} ${formatNumber(tx.amount, tx.currency)} ${tx.currency} ${tx.reason || ''} ${tx.createdBy || ''}`.toLowerCase();
+        const hay = `${formatDisplayDate(tx.date)} ${tx.date} ${tx.amount} ${formatNumber(tx.amount, tx.currency)} ${tx.currency} ${tx.withdrawType || ''} ${tx.reason || ''} ${tx.createdBy || ''}`.toLowerCase();
         if (!hay.includes(keyword)) return false;
       }
       return true;
     });
 
-    // Overall grand total (all months of this type)
-    const grandSums = sumByCurrency(allOfType);
+    // Summary total: when filtering by Loại rút / tháng / tiền / từ khóa, show filtered total so it's crystal clear
+    const isFiltering = !isDeposit && (selectedWType !== 'ALL' || monthFilterEl.value !== 'ALL' || currencyFilterEl.value !== 'ALL' || Boolean(keyword));
+    const summaryList = isFiltering ? filtered : allOfType;
+    const grandSums = sumByCurrency(summaryList);
     const grandEntries = Object.entries(grandSums);
-    countEl.textContent = `${allOfType.length} giao dịch`;
+    countEl.textContent = isFiltering
+      ? `${filtered.length}/${allOfType.length} giao dịch`
+      : `${allOfType.length} giao dịch`;
 
     if (grandEntries.length === 0) {
       grandTotalEl.innerHTML = `<span>0 VND</span>`;
@@ -2282,7 +2314,9 @@
       const emptyText = isDeposit ? 'Chưa có lịch sử gửi tiền' : 'Chưa có lịch sử rút tiền';
       const emptySub = isDeposit
         ? 'Các khoản gửi tiền vào sẽ hiển thị theo từng tháng tại đây.'
-        : 'Các khoản rút tiền ra sẽ hiển thị theo từng tháng tại đây.';
+        : selectedWType !== 'ALL'
+          ? `Không có giao dịch nào thuộc loại "${escapeHtml(selectedWType)}".`
+          : 'Các khoản rút tiền ra sẽ hiển thị theo từng tháng tại đây.';
       containerEl.innerHTML = `
         <div class="empty-state">
           <div class="empty-icon">
@@ -2320,7 +2354,13 @@
         .join('');
 
       const itemsHtml = items
-        .map((tx) => `
+        .map((tx) => {
+          const wType = !isDeposit ? (tx.withdrawType || DEFAULT_WITHDRAW_TYPE) : '';
+          const isInvTag = !isDeposit && wType === INVEST_WITHDRAW_TYPE;
+          const typeBadgeHtml = !isDeposit
+            ? `<span class="withdraw-type-pill ${isInvTag ? 'is-invest' : ''}">${escapeHtml(wType)}</span>`
+            : '';
+          return `
           <div class="timeline-item">
             <span class="timeline-dot ${type}" aria-hidden="true"></span>
             <div class="timeline-info">
@@ -2329,6 +2369,7 @@
                 <span class="timeline-amount ${type}">${sign}${formatNumber(tx.amount, tx.currency)}</span>
                 <span class="timeline-currency">${tx.currency}</span>
               </div>
+              ${typeBadgeHtml}
               ${tx.reason ? `<span class="timeline-reason">${isDeposit ? 'Nguồn:' : 'Lý do:'} ${escapeHtml(tx.reason)}</span>` : ''}
               ${tx.createdBy ? `<span class="timeline-actor">Tài khoản: ${escapeHtml(tx.createdBy)}</span>` : ''}
             </div>
@@ -2348,7 +2389,8 @@
               </svg>
             </button>
           </div>
-        `)
+        `;
+        })
         .join('');
 
       html.push(`
@@ -2439,6 +2481,10 @@
       }
     }
 
+    const withdrawTypeVal = isDeposit
+      ? ''
+      : ((el.withdrawType && el.withdrawType.value) || DEFAULT_WITHDRAW_TYPE);
+
     const reasonVal = isDeposit
       ? (el.depositSource.value || '').trim()
       : (el.withdrawReason.value || '').trim();
@@ -2453,6 +2499,7 @@
       date: dateVal,
       amount: amountVal,
       currency: currencyVal,
+      withdrawType: withdrawTypeVal,
       reason: reasonVal,
       createdBy: actorEmail,
       createdAt: Date.now(),
@@ -2467,7 +2514,10 @@
     // Reset amount & source/reason, keep date defaulted to today
     amountInput.value = '';
     if (isDeposit) el.depositSource.value = '';
-    else el.withdrawReason.value = '';
+    else {
+      el.withdrawReason.value = '';
+      if (el.withdrawType) el.withdrawType.value = DEFAULT_WITHDRAW_TYPE;
+    }
     dateInput.value = getTodayISO();
 
     renderAll();
@@ -2923,7 +2973,7 @@
       return;
     }
     const sorted = sortTransactionsDesc(transactions);
-    const header = ['LoaiGiaoDich', 'Ngay', 'SoTien', 'LoaiTien', 'LyDo', 'TaiKhoan'];
+    const header = ['LoaiGiaoDich', 'Ngay', 'SoTien', 'LoaiTien', 'LyDo', 'TaiKhoan', 'LoaiRut'];
     const rows = sorted.map((tx) => [
       tx.type === 'deposit' ? 'GUI' : 'RUT',
       tx.date,
@@ -2931,6 +2981,7 @@
       tx.currency,
       `"${String(tx.reason || '').replace(/"/g, '""')}"`,
       tx.createdBy || '',
+      tx.type === 'withdraw' ? `"${String(tx.withdrawType || DEFAULT_WITHDRAW_TYPE).replace(/"/g, '""')}"` : '',
     ]);
     // UTF-8 BOM (\uFEFF) so Microsoft Excel opens Vietnamese characters cleanly
     const csvContent = '\uFEFF' + [header.join(','), ...rows.map((r) => r.join(','))].join('\r\n');
@@ -2946,8 +2997,8 @@
     const sorted = sortTransactionsDesc(transactions);
     const lines = [
       '# VCB DIGIBANK - DU LIEU GIAO DICH',
-      '# Dinh dang: LOAI|NGAY(YYYY-MM-DD)|SO_TIEN|LOAI_TIEN|LY_DO',
-      ...sorted.map((tx) => `${tx.type === 'deposit' ? 'GUI' : 'RUT'}|${tx.date}|${tx.amount}|${tx.currency}|${String(tx.reason || '').replace(/\|/g, ' ')}`),
+      '# Dinh dang: LOAI|NGAY(YYYY-MM-DD)|SO_TIEN|LOAI_TIEN|LY_DO|TAI_KHOAN|LOAI_RUT',
+      ...sorted.map((tx) => `${tx.type === 'deposit' ? 'GUI' : 'RUT'}|${tx.date}|${tx.amount}|${tx.currency}|${String(tx.reason || '').replace(/\|/g, ' ')}|${String(tx.createdBy || '').replace(/\|/g, ' ')}|${tx.type === 'withdraw' ? String(tx.withdrawType || DEFAULT_WITHDRAW_TYPE).replace(/\|/g, ' ') : ''}`),
     ];
     downloadTextFile(`vcb-digibank-${getTodayISO()}.txt`, lines.join('\r\n'), 'text/plain;charset=utf-8;');
     showToast(`Đã xuất ${sorted.length} giao dịch ra file TXT (.txt)`, 'success');
@@ -2985,7 +3036,10 @@
       const amount = Number(parts[2].replace(/,/g, ''));
       if (!Number.isFinite(amount) || amount <= 0) continue;
 
-      const reason = parts.length >= 5 ? parts.slice(4).join(sep).trim().replace(/^"|"$/g, '') : '';
+      const reason = parts.length >= 5 ? parts[4] : '';
+      const createdBy = parts.length >= 6 ? parts[5] : '';
+      const rawWithdrawType = parts.length >= 7 ? parts[6] : '';
+      const withdrawType = type === 'withdraw' ? (rawWithdrawType || DEFAULT_WITHDRAW_TYPE) : '';
 
       parsed.push({
         id: `imp_${Date.now()}_${Math.random().toString(36).slice(2, 7)}_${parsed.length}`,
@@ -2993,7 +3047,9 @@
         date: dateStr,
         amount: Math.round(amount * 100) / 100,
         currency: SUPPORTED_CURRENCIES.includes(currency) ? currency : 'VND',
+        withdrawType,
         reason,
+        createdBy,
         createdAt: Date.now() - parsed.length,
       });
     }
@@ -3056,9 +3112,9 @@
 
     const sample = [
       { id: `demo_1_${Date.now()}`, type: 'deposit', date: daysAgo(0), amount: 15000000, currency: 'VND', createdAt: Date.now() - 1000 },
-      { id: `demo_2_${Date.now()}`, type: 'withdraw', date: daysAgo(1), amount: 2500000, currency: 'VND', createdAt: Date.now() - 2000 },
+      { id: `demo_2_${Date.now()}`, type: 'withdraw', date: daysAgo(1), amount: 2500000, currency: 'VND', withdrawType: 'Chi tiêu cá nhân', reason: 'Chi tiêu sinh hoạt', createdAt: Date.now() - 2000 },
       { id: `demo_3_${Date.now()}`, type: 'deposit', date: daysAgo(5), amount: 8000000, currency: 'VND', createdAt: Date.now() - 3000 },
-      { id: `demo_4_${Date.now()}`, type: 'withdraw', date: daysAgo(32), amount: 4000000, currency: 'VND', createdAt: Date.now() - 4000 },
+      { id: `demo_4_${Date.now()}`, type: 'withdraw', date: daysAgo(32), amount: 4000000, currency: 'VND', withdrawType: 'Đầu tư', reason: 'Mua chứng chỉ quỹ', createdAt: Date.now() - 4000 },
       { id: `demo_5_${Date.now()}`, type: 'deposit', date: daysAgo(35), amount: 12000000, currency: 'VND', createdAt: Date.now() - 5000 },
       { id: `demo_6_${Date.now()}`, type: 'deposit', date: daysAgo(2), amount: 500, currency: 'USD', createdAt: Date.now() - 6000 },
     ];
@@ -3617,6 +3673,7 @@
     el.depositSearchInput.addEventListener('input', () => renderHistoryTab('deposit'));
     el.withdrawFilterMonth.addEventListener('change', () => renderHistoryTab('withdraw'));
     el.withdrawFilterCurrency.addEventListener('change', () => renderHistoryTab('withdraw'));
+    if (el.withdrawFilterType) el.withdrawFilterType.addEventListener('change', () => renderHistoryTab('withdraw'));
     el.withdrawSearchInput.addEventListener('input', () => renderHistoryTab('withdraw'));
 
     // Delete modal
